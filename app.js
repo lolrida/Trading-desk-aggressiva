@@ -80,6 +80,12 @@ const LS = {
   get(k) { try { return JSON.parse(localStorage.getItem('desk.' + k)); } catch { return null; } },
   set(k, v) { try { if (v == null) localStorage.removeItem('desk.' + k); else localStorage.setItem('desk.' + k, JSON.stringify(v)); } catch { /* memoria piena o negata: si va avanti con quello che c'è */ } },
 };
+const keeps = (() => { LS.set('prova', 1); const ok = LS.get('prova') === 1; LS.set('prova', null); return ok; })();      // qualche browser non salva niente, e non lo dice
+/** Una seconda copia del collegamento, in un altro cassetto. Se iOS riapre l'app con la memoria vuota, senza questa sembrerebbe un dispositivo mai visto. */
+const spare = {
+  async get() { try { return await (await (await caches.open('collegamento')).match('link')).json(); } catch { return null; } },
+  async set(v) { try { if (v) await (await caches.open('collegamento')).put('link', new Response(JSON.stringify(v))); else await caches.delete('collegamento'); } catch { /* basta la prima */ } },
+};
 const UI = { range: '24', mode: 'totale', sort: 'valore', ...LS.get('ui') };
 const keep = (k, v) => { UI[k] = v; LS.set('ui', UI); };
 const S = { tab: 'oggi', only: null, scrub: null, strat: '', log: '', shown: 60, sheet: null, D: {}, V: {}, link: null, me: null, stop: null, phones: null, halt: null, skew: 0, fail: 0, start: null, prompt: null };
@@ -160,6 +166,7 @@ async function beat() {
 function leave(why) {
   K = null; dataKey = null; cache = {}; clearTimeout(timer);
   for (const k of ['link', 'docs', 'sub', 'read', 'halt']) LS.set(k, null);
+  spare.set(null);
   Object.assign(S, { D: {}, V: {}, link: null, me: null, stop: null, halt: null, fail: 0, start: { title: 'Dispositivo scollegato', why } });
   close(); render(); navigator.clearAppBadge?.().catch(() => 0);
 }
@@ -168,6 +175,9 @@ function leave(why) {
 const UA = navigator.userAgent;
 const iPhone = /iPhone|iPod/.test(UA), iPad = /iPad/.test(UA) || /Macintosh/.test(UA) && navigator.maxTouchPoints > 1;
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const tab = (iPhone || iPad) && !installed;                  // una scheda di Safari: l'icona sulla schermata Home avrà una memoria tutta sua, e dovrà collegarsi da sé
+const clean = () => { if (!tab) history.replaceState(null, '', location.pathname); };      // il codice non resta nell'indirizzo, tranne dove serve all'icona che si aggiungerà
+const TICKETS = 5;                                           // per quanti dispositivi vale un invito: come in desk/monitor/phone.py
 if ('onbeforeinstallprompt' in window) {                     // Chrome e simili: la installano loro, e lì dentro si ritrova già collegata
   $('link[rel=manifest]').href = 'manifest-altri.webmanifest';
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.prompt = e; if (K) render(); });
@@ -188,13 +198,16 @@ async function pair(inv) {
     const old = LS.get('try'), raw = unb64(inv.code);
     const t = old?.code === inv.code ? old : { ...inv, token: b64u(crypto.getRandomValues(new Uint8Array(32))) };
     LS.set('try', t);
-    const r = await call('pair', { code: b64u(await derive(raw, 'codice')), name: device() }, t);
+    let r;
+    for (let n = 0; !r; n++) {                                 // il primo biglietto che nessuno ha ancora usato
+      try { r = await call('pair', { code: b64u(await derive(raw, 'codice' + (n ? ' ' + n : ''))), name: device() }, t); } catch (e) { if (e.status !== 410 || n === TICKETS - 1) throw e; }
+    }
     K = { url: t.url, key: t.key, token: t.token, data: b64u(await unbox(await derive(raw, 'busta'), 'chiave', r.box)) };
     LS.set('link', K); LS.set('try', null); LS.set('docs', null); cache = {}; S.start = null;
-    history.replaceState(null, '', location.pathname);
+    await spare.set(K); clean();
     await take(r.view); beat();
   } catch (e) {
-    S.start = e.status === 410 ? { title: 'Questo invito non vale più', why: 'È già stato usato, oppure è scaduto. Te ne serve uno nuovo.' }
+    S.start = e.status === 410 ? { title: 'Questo invito non vale più', why: 'È scaduto, oppure ha già fatto entrare cinque dispositivi. Te ne serve uno nuovo.' }
       : e.status === 409 ? { title: 'Troppi dispositivi', why: 'Il desk ne accetta dieci. Scollegane uno da un altro dispositivo e riprova.', retry: inv }
         : { title: 'Non riesco a collegarmi', why: `${why(e)}. L'invito resta buono: riprova fra poco.`, retry: inv };
     render();
@@ -461,17 +474,18 @@ function registro() {
 }
 
 function start() {
-  const inv = invite(location.href), s = S.start || {}, ios = iPhone || iPad;
+  const inv = invite(location.href), s = S.start || {};
   const face = h('img', { src: 'icons/192.png', alt: '', width: 84, height: 84 });
   const box = (t, p, ...x) => h('div', { c: 'page start', k: 'start' }, face, h('h1', null, t), h('p', null, p), x);
   const step = (i, b, t) => h('li', null, h('span', { c: 'badge' }, icon(i)), h('div', null, h('b', null, b), t && h('span', null, t)));
   if (s.busy) return box('Mi collego al desk…', 'Un momento.');
+  if (!keeps) return box('Il browser non mi lascia salvare', 'Il collegamento si perderebbe a ogni apertura, e con lui l\'invito.', h('p', { c: 'say' }, iPhone || iPad ? 'Nelle Impostazioni, alla voce Safari › Avanzate, spegni «Blocca tutti i cookie» e riapri l\'app.' : 'Permetti i cookie per questo sito, oppure esci dalla navigazione privata, e riapri la pagina.'));
   const paste = h('button', { c: 'btn big' + (s.why ? ' main' : ''), do: 'paste' }, icon('paste'), 'Incolla l\'invito');
-  if (s.why) return box(s.title, s.why, s.retry ? h('button', { c: 'btn big main', do: 'pair' }, 'Riprova') : [h('p', { c: 'say' }, 'Gli inviti li crea il desk: ', h('code', null, 'python -m desk telefono')), paste]);
-  if (inv && ios && !installed) return box('Mettila sulla schermata Home', 'Da lì funziona come un\'app vera, con le notifiche. Bastano tre tocchi.',
-    h('ol', { c: 'card' }, step('share', 'Tocca Condividi', 'Se non lo vedi, è dentro il menu con i tre puntini'), step('add', 'Scegli «Aggiungi alla schermata Home»', 'Se non c\'è, apri prima questa pagina in Safari'), step('phone', 'Apri Desk dalla schermata Home', 'Si collega da sola: questo invito vale una volta')));
+  if (s.why) return box(s.title, s.why, s.retry ? h('button', { c: 'btn big main', do: 'pair' }, 'Riprova') : [h('p', { c: 'say' }, 'Fattelo dare da chi segue il desk, copialo e toccalo qui sotto. Dal terminale lo crea ', h('code', null, 'python -m desk telefono')), paste]);
+  if (inv && tab) return box('Mettila sulla schermata Home', 'Da lì funziona come un\'app vera, con le notifiche. Bastano tre tocchi.',
+    h('ol', { c: 'card' }, step('share', 'Tocca Condividi', 'Se non lo vedi, è dentro il menu con i tre puntini'), step('add', 'Scegli «Aggiungi alla schermata Home»', 'Se non c\'è, apri prima questa pagina in Safari'), step('phone', 'Apri Desk dalla schermata Home', 'Si collega da sola')), h('button', { c: 'btn big', do: 'pair' }, 'Usala qui, senza notifiche'));
   if (inv && installed) { queueMicrotask(() => S.start || pair(inv)); return box('Mi collego al desk…', 'Un momento.'); }
-  if (inv) return box('Collega questo dispositivo', `Vedrai qui il tuo desk, su questo ${device()}. L'invito vale una volta sola: se è per il telefono, aprilo da lì.`, h('button', { c: 'btn big main', do: 'pair' }, 'Collega'));
+  if (inv) return box('Collega questo dispositivo', `Vedrai qui il tuo desk, su questo ${device()}. Per il telefono, apri lo stesso invito da lì.`, h('button', { c: 'btn big main', do: 'pair' }, 'Collega'));
   return box('Trading desk', 'Guadagno, posizioni, strategie, rischio e avvisi del tuo desk. Per collegarlo serve un invito personale.', h('p', { c: 'say' }, 'Lo crea il desk: ', h('code', null, 'python -m desk telefono')), paste);
 }
 
@@ -684,7 +698,8 @@ const DO = {
     let t = '';
     try { t = await navigator.clipboard.readText(); } catch { /* negato */ }
     const inv = invite(t);
-    if (inv) pair(inv); else toast(t ? 'Negli appunti non c\'è un invito del desk' : 'Copia prima il link dell\'invito');
+    if (inv && tab) { history.replaceState(null, '', location.pathname + new URL(t.trim()).search); S.start = null; render(); }      // in Safari si installa: a collegarsi sarà l'icona
+    else if (inv) pair(inv); else toast(t ? 'Negli appunti non c\'è un invito del desk' : 'Copia prima il link dell\'invito');
   },
   install() { S.prompt?.prompt(); S.prompt = null; render(); },
 };
@@ -745,9 +760,10 @@ function wake() {
 }
 async function boot() {
   if (window.top !== window) return;                           // dentro la cornice di un altro sito non si mostra niente
+  if (!K && keeps && (K = await spare.get())) LS.set('link', K);
   if (K) {
     for (const [n, [v, body]] of Object.entries(cache)) try { S.D[n] = await unseal(n, body); S.V[n] = v; } catch { delete cache[n]; }
-    if (location.search && !installed) history.replaceState(null, '', location.pathname + location.hash);
+    if (location.search && !installed && !tab) history.replaceState(null, '', location.pathname + location.hash);
   }
   render(); route(); wake();
   if (K && Date.now() - LS.get('halt') < 3e5) { show('stop'); halt(); }      // l'app è stata chiusa mentre un blocco aspettava la rete
