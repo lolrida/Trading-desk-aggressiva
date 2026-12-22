@@ -148,7 +148,7 @@ class Monitor:
                 "swarm": read(STATE / "swarm.json"), "ideas": read(ROOT / "config/ricerca.json")}
 
     async def keep(self, name: str, task) -> None:
-        """Un compito che inciampa riparte. Se morisse in silenzio sparirebbero gli avvisi e il comando /kill da Telegram."""
+        """Un compito che inciampa riparte: altrimenti gli avvisi, o il comando /kill da Telegram, resterebbero fermi in silenzio fino al riavvio."""
         while True:
             try:
                 await task()

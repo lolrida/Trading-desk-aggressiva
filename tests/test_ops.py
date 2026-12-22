@@ -378,7 +378,7 @@ async def until(ok, tries=300):
 
 
 def test_a_background_task_that_stumbles_starts_again(mon):
-    """Se il compito degli avvisi morisse in silenzio, sparirebbero gli avvisi e il comando /kill da Telegram."""
+    """Altrimenti gli avvisi, o il comando /kill da Telegram, resterebbero fermi fino al riavvio senza che nessuno lo sappia."""
     runs = []
 
     async def stumbles():
@@ -434,6 +434,24 @@ def test_telegram_obeys_only_its_owner_and_never_twice(mon, tmp_path):
         t.cancel()
     asyncio.run(go())
     assert mon.al.sent[0][0] == "ERRORE" and "NON" in mon.al.sent[0][1]
+
+
+def test_a_failed_daily_report_does_not_take_the_kill_command_away(mon, tmp_path, monkeypatch):
+    """Il rapporto delle 00:05 parte dallo stesso compito che ascolta Telegram: se fallisce, /kill deve restare."""
+    real, later = time.time, [0]
+    monkeypatch.setattr(time, "time", lambda: real() + later[0])
+    monkeypatch.setattr(server, "daily", lambda *a: 1 / 0)
+
+    async def go():
+        t = asyncio.create_task(mon.keep("telegram", mon.telegram))
+        await asyncio.sleep(0.01)
+        later[0] = 86400
+        assert await until(lambda: mon.al.sent)
+        mon.al.inbox.append({"update_id": 1, "message": {"chat": {"id": 7}, "text": "/kill"}})
+        assert await until((tmp_path / "KILL").exists)
+        t.cancel()
+    asyncio.run(go())
+    assert "compito «telegram»: ZeroDivisionError" in mon.al.sent[0][1]
 
 
 def test_alerts_leave_even_when_the_log_cannot_be_written(tmp_path, monkeypatch):
