@@ -1,0 +1,26 @@
+# Universo negoziabile. Le classi determinano quali limiti hard-coded si applicano
+# (vedi desk/core/limits.py): cambiare questo file non può allargare i limiti di rischio.
+#
+# hl:     coin come lo chiama Hyperliquid ("xyz:SP500" = perp HIP-3 del dex xyz)
+# class:  crypto | fx | equity | index | commodity | prediction
+hyperliquid:
+  crypto:     [BTC, ETH, SOL, HYPE, XRP, ZEC]
+  index:      ["xyz:SP500", "xyz:XYZ100"]
+  equity:     ["xyz:NVDA", "xyz:TSLA", "xyz:GOOGL", "xyz:MU", "xyz:SNDK", "xyz:SOXL", "xyz:SPCX", "xyz:ANT"]
+  fx:         ["xyz:EUR", "xyz:JPY", "xyz:GBP"]
+  commodity:  ["xyz:CL", "xyz:BRENTOIL", "xyz:SILVER", "xyz:GOLD"]
+# stesso sottostante quotato su due dex HIP-3: candidati per lo stat-arb cross-dex
+cross_dex_pairs:
+  - ["xyz:NVDA", "io:NVDA"]
+  - ["xyz:SNDK", "io:SNDK"]
+  - ["xyz:GOOGL", "io:GOOGL"]
+  - ["xyz:MU", "io:MU"]
+  - ["xyz:SOXL", "io:SOXL"]
+  - ["xyz:MSFT", "io:MSFT"]
+  - ["xyz:NBIS", "io:NBIS"]
+  - ["xyz:DRAM", "io:DRAM"]
+  - ["xyz:AMD", "io:AMD"]
+  - ["xyz:SKHX", "io:SKHX"]
+  - ["xyz:AAPL", "io:AAPL"]
+  - ["xyz:UNITREE", "para:UNITREE"]
+  - ["io:ANTH", "para:ANTH"]

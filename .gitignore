@@ -1,0 +1,21 @@
+# codice di terzi e ambienti: si ricreano con scripts/fetch_vendor.sh e scripts/setup_envs.sh
+/vendor/
+/envs/*
+!/envs/locks/
+# dati, log, stato runtime
+/data/
+/var/
+# segreti
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/build/
+/dist/

@@ -1,0 +1,395 @@
+"""Tutto ciò che sta intorno al desk: watchdog, orari dei segnali, portafogli a pesi, avvisi, supervisore, dashboard."""
+import asyncio
+import json
+import os
+import signal
+import sys
+import time
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from desk import __main__ as main
+from desk.core.desk import Desk
+from desk.core.journal import Journal, recent
+from desk.core.killswitch import KillSwitch
+from desk.core.types import Instrument
+from desk.monitor import alerts, server, watchdog
+from desk.ops import supervisor
+from desk.signals.scheduler import Job, due
+from desk.strategies.momentum import Factory, Momentum, Portfolio
+from tests.test_desk import FakeBroker
+
+T0 = 1_800_000_000.0
+
+
+# ---------------------------------------------------------------------- watchdog
+def st(**k):
+    return {"wall": T0, "positions": [{}], "equity": 100_000.0, "day_pnl": 0.0, "peak": 100_000.0, "exposure": {"gross": 50_000.0}} | k
+
+
+@pytest.mark.parametrize("s,code", [
+    (st(), None), (st(wall=T0 - 40), None), (st(wall=T0 - 50), "NODE_SILENT"), (st(wall=T0 - 5000, positions=[]), None),
+    (st(equity=95_900.0, day_pnl=-4_100.0), None),                          # il nodo ha la precedenza: il watchdog interviene poco dopo
+    (st(equity=95_500.0, day_pnl=-4_500.0), "WATCHDOG_DAILY_LOSS"),
+    (st(equity=83_000.0), "WATCHDOG_DRAWDOWN"), (st(exposure={"gross": 790_000.0}), "WATCHDOG_LEVERAGE")])
+def test_watchdog_rules(s, code):
+    r = watchdog.check(s, T0)
+    assert (r and r[0]) == code
+
+
+def test_absence_is_told_at_restart(tmp_path, monkeypatch):
+    """Macchina spenta tre ore e mezza con posizioni aperte: al ritorno si dice da quando e quante erano."""
+    boot = 1797943183.0
+    a, b = st(wall=boot - 12433), st(wall=boot - 12440)
+    n = len(a["positions"]) + len(b["positions"])
+    lv, m = watchdog.absence([a, b, st(wall=boot - 1, positions=[])], boot)
+    assert lv == "ATTENZIONE" and "3 ore e 27 minuti, dal 22/12 alle 09:12 UTC" in m and f"con {n} posizioni" in m
+    assert "fermo 10 minuti" in watchdog.absence([st(wall=boot - 600)], boot)[1]
+    assert watchdog.absence([st(wall=boot - 200)], boot) is None                                   # un riavvio normale
+    assert watchdog.absence([st(wall=boot - 9000, positions=[])], boot) is None                    # fermo, ma senza niente in mano
+    assert watchdog.absence([a, st(wall=boot - 2)], boot) is None                                  # è ripartito solo il controllore
+    assert watchdog.absence([], boot) is None
+
+    sent = []
+    (tmp_path / "status-hl.json").write_text(json.dumps(st(wall=time.time() - 7200)))
+    monkeypatch.setattr(watchdog, "STATE", tmp_path)
+    monkeypatch.setattr(watchdog, "Alerts", lambda: type("A", (), {"channels": [], "send": lambda _, t, level="INFO": sent.append((level, t))})())
+
+    def end(_): raise KeyboardInterrupt
+    monkeypatch.setattr(watchdog.time, "sleep", end)
+    with pytest.raises(KeyboardInterrupt):
+        watchdog.main()
+    assert [x for x, _ in sent] == ["INFO", "ATTENZIONE"] and "2 ore e 0 minuti" in sent[1][1]
+
+
+def test_watchdog_sums_the_nodes():
+    a, b = st(equity=72_500.0, day_pnl=-2_500.0, peak=75_000.0), st(equity=23_400.0, day_pnl=-1_600.0, peak=25_000.0)
+    assert watchdog.check(a, T0) is None and watchdog.total([a, b])[0] == "TOTAL_DAILY_LOSS"
+    assert watchdog.total([a, st(equity=25_000.0, peak=25_000.0)]) is None
+
+
+# ---------------------------------------------------------------------- orari
+def test_after_a_kill_someone_checks_that_everything_closed():
+    p = [{"instrument": "BTC-USD-PERP.HYPERLIQUID"}]
+    s = lambda name, wall, pos: {"name": name, "wall": wall, "positions": pos}
+    w = watchdog.AfterKill()
+    assert w.step([s("hl", 1000, p)], 1000, 1001) is None                                     # troppo presto
+    assert w.step([s("hl", 1001, p)], 1000, 1006) is None                                     # stato scritto prima delle chiusure: si aspetta
+    assert w.step([s("hl", 1006, p), s("poly", 1006, [])], 1000, 1007) is None                # sta chiudendo
+    lvl, txt = w.step([s("hl", 1031, p), s("poly", 1031, [])], 1000, 1032)
+    assert lvl == "ATTENZIONE" and "BTC-USD-PERP" in txt and "poly" not in txt
+    assert w.step([s("hl", 1040, p)], 1000, 1041) is None                                     # un avviso ogni cinque minuti, non a ogni giro
+    assert w.step([s("hl", 1400, p)], 1000, 1401)[0] == "ATTENZIONE"
+    assert w.step([s("hl", 1410, [])], 1000, 1411)[1].startswith("tutto chiuso")
+    assert w.step([s("hl", 1420, [])], 1000, 1421) is None
+    assert w.step([s("hl", 2010, [])], 2000, 2011)[1] == "tutto chiuso entro 11 secondi dal kill"     # un altro kill riparte da capo
+    dead = s("poly", 2990, p)                                                                 # morto prima del kill, con una posizione aperta
+    assert w.step([s("hl", 3010, []), dead], 3000, 3011) is None
+    assert "poly: BTC" in w.step([s("hl", 3031, []), dead], 3000, 3032)[1]
+    assert w.step([s("hl", 4010, []), s("alpaca", 100, [])], 4000, 4011)[1].startswith("tutto chiuso")     # spento da giorni e vuoto: non blocca
+
+
+def test_kill_command_reports_what_really_happened(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    (tmp_path / "var/state").mkdir(parents=True)
+    f = tmp_path / "var/state/status-hl.json"
+    put = lambda pos, kill, age=-5: f.write_text(json.dumps({"name": "hl", "wall": time.time() - age, "positions": pos, "kill": kill}))
+    put([], None, 60)
+    assert main.closing(3) == 1 and "nessun nodo è in funzione: le 0 posizioni" in capsys.readouterr().out
+    put([{}, {}], {"code": "MANUAL"})
+    assert main.closing(1) == 1 and "restano aperte: 2 posizioni su hl" in capsys.readouterr().out
+    put([], None)                                                # nessuna posizione, ma il nodo non ha visto il kill: non è fatta
+    assert main.closing(1) == 1 and "non ha confermato" in capsys.readouterr().out
+    g = tmp_path / "var/state/status-poly.json"                    # un nodo morto con posizioni aperte: dire "tutto chiuso" sarebbe falso
+    g.write_text(json.dumps({"name": "poly", "wall": time.time() - 300, "positions": [{}], "kill": None}))
+    put([], {"code": "MANUAL"})
+    assert main.closing(1) == 1 and "1 posizioni su poly" in capsys.readouterr().out
+    g.unlink()
+    put([], {"code": "MANUAL"})
+    assert main.closing(3) == 0 and "tutto chiuso" in capsys.readouterr().out
+
+
+def test_jobs_run_on_time_and_back_off():
+    h = 1_800_000_000 // 86400 * 86400
+    d = Job("g", [], at=(0, 2), last=h - 3600)
+    assert not due(d, h + 60) and due(d, h + 121)
+    d.last = h + 130
+    assert not due(d, h + 7200) and due(d, h + 86400 + 121)
+    o = Job("o", [], hourly=1, last=h + 65)
+    assert not due(o, h + 3599) and not due(o, h + 3630) and due(o, h + 3661)
+    e = Job("e", [], every=600, last=h)
+    assert not due(e, h + 599) and due(e, h + 600)
+    e.fails = 3                                                             # dopo tre errori si aspettano almeno 240 secondi
+    e.every = 10
+    assert not due(e, h + 239) and due(e, h + 241)
+    e.fails = 9                                                             # se il sito torna, chi gira spesso se ne accorge entro 5 minuti
+    assert not due(e, h + 299) and due(e, h + 300)
+    for j in (Job("lento", [], every=1200), Job("ogni ora", [], hourly=1), Job("ogni giorno", [], at=(0, 2))):
+        j.last, j.fails = h + 200, 1                                          # un errore solo non deve costare il turno intero
+        assert not due(j, h + 259) and due(j, h + 261), j.name
+        j.fails = 0
+        assert not due(j, h + 261), j.name
+        j.fails = 12
+        assert due(j, h + 200 + (1200 if j.every else 3600)), j.name
+
+
+def test_a_broken_signal_is_reported_once_and_so_is_its_recovery():
+    from desk.signals.scheduler import news
+    j, out = Job("poly_lp", [], every=600), []
+    for ok in [False] * 9 + [True, True, False, True]:
+        before = j.fails
+        j.fails, j.msg = 0 if ok else before + 1, "sito non raggiungibile"
+        out.append(news(j, before))
+    assert [i for i, x in enumerate(out) if x] == [3, 9]                        # al quarto errore e al ritorno; un errore isolato non fa rumore
+    assert out[3][0] == "ATTENZIONE" and "sito non raggiungibile" in out[3][1] and "dopo 9 errori" in out[9][1]
+
+
+def test_a_node_alive_but_without_prices_is_reported():
+    s = lambda feed, **k: st(name="polymarket", feed=feed, **k)
+    assert watchdog.blind(s(60)) == 0 and watchdog.blind(s(130)) == 130 and watchdog.blind(st()) == 0
+    assert watchdog.blind(s(5000, venue={"open": False})) == 0 and watchdog.blind(s(5000, venue={"open": True})) == 5000       # a borsa chiusa è normale
+    told = {}
+    assert watchdog.dark([s(200)], 1000, told) == []
+    assert "nessun prezzo da 5 minuti" in watchdog.dark([s(301)], 1100, told)[0][1]
+    assert watchdog.dark([s(900)], 1700, told) == [] and len(watchdog.dark([s(4000)], 4800, told)) == 1                      # poi uno l'ora
+    assert watchdog.dark([s(3)], 4900, told) == [("INFO", "polymarket: i prezzi sono tornati")] and watchdog.dark([s(3)], 5000, told) == []
+
+
+# ---------------------------------------------------------------------- portafogli a pesi
+IDS = ("BTC-USD-PERP.HYPERLIQUID", "ETH-USD-PERP.HYPERLIQUID")
+
+
+def folio(tmp_path, w, cls=Portfolio, **k):
+    f = tmp_path / "w.json"
+    f.write_text(json.dumps({"ts": time.time(), "decision": 1, "weights": w}))
+    a = cls(f, **k)
+    a.name = getattr(a, "name", "") if cls is not Portfolio else "f"
+    b, j = FakeBroker(), Journal(tmp_path / "j")
+    d = Desk(100_000, b, j, KillSwitch(tmp_path / "v"))
+    b.desk = d
+    for i in IDS:
+        d.add_instrument(Instrument(i, "crypto", 4.5e-4, 1.5e-4))
+    d.add_alpha(a, "CONFIRMED")
+    d.start()
+
+    def go(px=(50_000, 2_000)):
+        b.t += 6
+        for i, p in zip(IDS, px):
+            d.on_quote(i, p * 0.9999, p * 1.0001, 1, 1, b.t)
+        d.tick()
+    return f, a, b, d, go
+
+
+def test_portfolio_reaches_weights_then_rests(tmp_path):
+    f, a, b, d, go = folio(tmp_path, {IDS[0]: 0.3, IDS[1]: -0.2}, max_age_h=12)
+    go()
+    go()
+    B = a.budget()
+    assert a.pos(IDS[0]) * 50_000 == pytest.approx(0.3 * B, rel=0.01) and a.pos(IDS[1]) * 2_000 == pytest.approx(-0.2 * B, rel=0.01)
+    n = len(b.sent)
+    for _ in range(5):
+        go((50_500, 1_990))                                                 # piccoli scostamenti: non si paga per inseguirli
+    assert len(b.sent) == n and a.done == 1
+    f.write_text(json.dumps({"ts": time.time(), "decision": 2, "weights": {IDS[1]: 0.1}}))
+    go()
+    go()
+    assert a.pos(IDS[0]) == 0 and a.pos(IDS[1]) > 0 and a.done == 2
+
+
+def test_portfolio_closes_when_weights_become_empty(tmp_path):
+    f, a, b, d, go = folio(tmp_path, {IDS[0]: 0.3}, max_age_h=12)
+    go()
+    assert a.pos(IDS[0]) > 0
+    f.write_text(json.dumps({"ts": time.time(), "decision": 2, "weights": {}}))
+    go()
+    go()
+    assert a.pos(IDS[0]) == 0 and a.done == 2
+
+
+def test_portfolio_closes_on_stale_signal(tmp_path):
+    f, a, b, d, go = folio(tmp_path, {IDS[0]: 0.3}, max_age_h=12)
+    go()
+    assert a.pos(IDS[0]) > 0
+    f.write_text(json.dumps({"ts": time.time() - 13 * 3600, "decision": 2, "weights": {IDS[0]: 0.3}}))
+    go()
+    go()
+    assert a.pos(IDS[0]) == 0
+
+
+def test_portfolio_survives_missing_or_broken_file(tmp_path):
+    a = Factory(tmp_path / "manca.json")
+    assert a.w == {} and a.instruments == () and a.name == "fabbrica" and Momentum(tmp_path / "manca.json").name == "momentum"
+    (tmp_path / "w.json").write_text("{rotto")
+    assert Portfolio(tmp_path / "w.json", max_age_h=1).w == {}
+
+
+# ---------------------------------------------------------------------- avvisi, journal
+def test_alerts_without_keys_only_write_the_file(tmp_path, monkeypatch):
+    for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "DISCORD_WEBHOOK_URL"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(alerts, "LOG", tmp_path / "a.log")
+    monkeypatch.setattr(alerts, "load_env", lambda: None)
+    monkeypatch.setattr(alerts, "_post", lambda *a, **k: pytest.fail("nessuna chiave: non si deve uscire in rete"))
+    al = alerts.Alerts()
+    al.send("prova")
+    al.send("prova")
+    al.send("altra", "KILL")
+    time.sleep(0.05)
+    assert al.channels == [] and (tmp_path / "a.log").read_text().count("\n") == 2
+
+
+def test_failed_delivery_never_logs_the_token(tmp_path, monkeypatch):
+    monkeypatch.setattr(alerts, "LOG", tmp_path / "a.log")
+    monkeypatch.setattr(alerts, "load_env", lambda: None)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:SEGRETO")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    monkeypatch.setattr(alerts.time, "sleep", lambda s: None)
+
+    def boom(url, body, timeout=10):
+        raise OSError(url)
+    monkeypatch.setattr(alerts, "_post", boom)
+    alerts.Alerts()._deliver("ciao")
+    s = (tmp_path / "a.log").read_text()
+    assert "consegna fallita" in s and "SEGRETO" not in s
+
+
+def test_each_process_reads_only_its_own_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "vero")
+    for k in ("TELEGRAM_BOT_TOKEN", "DISCORD_WEBHOOK_URL", "ALPACA_PAPER_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    (tmp_path / ".env").write_text("# commento\nTELEGRAM_CHAT_ID=falso\nTELEGRAM_BOT_TOKEN='due'\nDISCORD_WEBHOOK_URL=\nALPACA_PAPER_SECRET=x\n")
+    alerts.load_env(tmp_path / ".env")
+    assert os.environ["TELEGRAM_CHAT_ID"] == "vero" and os.environ.pop("TELEGRAM_BOT_TOKEN") == "due"
+    assert "DISCORD_WEBHOOK_URL" not in os.environ and "ALPACA_PAPER_SECRET" not in os.environ
+
+
+def test_recent_keeps_important_events_among_quotes():
+    ring = [{"ts": i, "kind": "order", "order": "maker"} for i in range(1000)] + [{"ts": 5.5, "kind": "KILL"}]
+    ring.sort(key=lambda e: e["ts"])
+    r = recent(ring)
+    assert any(e["kind"] == "KILL" for e in r) and len(r) == 31 and [e["ts"] for e in r] == sorted(e["ts"] for e in r)
+
+
+# ---------------------------------------------------------------------- supervisore
+def test_supervisor_restarts_and_stops(tmp_path, monkeypatch, capsys):
+    for k, v in {"VAR": tmp_path, "LOGS": tmp_path / "logs", "PID": tmp_path / "state/s.pid", "STATE": tmp_path / "state/services.json"}.items():
+        monkeypatch.setattr(supervisor, k, v)
+    sv = [supervisor.Service("muore", [sys.executable, "-c", "raise SystemExit(3)"]), supervisor.Service("vive", [sys.executable, "-c", "import time; time.sleep(60)"])]
+    monkeypatch.setattr(supervisor, "services", lambda only=None: sv)
+    old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
+    signal.signal(signal.SIGALRM, lambda *_: signal.raise_signal(signal.SIGTERM))
+    signal.alarm(5)
+    try:
+        supervisor.run()
+    finally:
+        signal.alarm(0)
+        for s, h in old.items():
+            signal.signal(s, h)
+    assert sv[0].starts >= 2 and sv[0].wait >= 2 and sv[1].starts == 1 and sv[1].p.poll() is not None
+    assert not (tmp_path / "state/s.pid").exists() and "codice 3" in capsys.readouterr().out
+
+
+def test_broker_nodes_wait_for_their_keys(tmp_path, monkeypatch):
+    for k, v in {"VAR": tmp_path, "LOGS": tmp_path / "logs", "PID": tmp_path / "state/s.pid", "STATE": tmp_path / "state/services.json", "ENV": tmp_path / ".env"}.items():
+        monkeypatch.setattr(supervisor, k, v)
+    monkeypatch.setattr("desk.core.env.ENV", tmp_path / ".env")
+    sv = [supervisor.Service("broker", [sys.executable, "-c", "import time; time.sleep(60)"], needs=("CHIAVE",))]
+    monkeypatch.setattr(supervisor, "services", lambda only=None: sv)
+    old, seen = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGALRM)}, []
+
+    def step(*_):
+        seen.append((sv[0].starts, json.loads((tmp_path / "state/services.json").read_text())["services"][0]["missing"]))
+        if len(seen) == 1:
+            (tmp_path / ".env").write_text("CHIAVE=abc\n")
+        else:
+            signal.raise_signal(signal.SIGTERM)
+    signal.signal(signal.SIGALRM, step)
+    signal.setitimer(signal.ITIMER_REAL, 2.2, 2.2)
+    try:
+        supervisor.run()
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        for s, h in old.items():
+            signal.signal(s, h)
+    assert seen[0] == (0, ["CHIAVE"]) and seen[1] == (1, [])       # parte da solo appena la chiave compare
+
+
+# ---------------------------------------------------------------------- dashboard
+def test_dashboard_can_only_stop_and_only_from_itself(tmp_path, monkeypatch):
+    for k, v in {"VAR": tmp_path, "STATE": tmp_path / "state", "HIST": tmp_path / "state/h.jsonl"}.items():
+        monkeypatch.setattr(server, k, v)
+    monkeypatch.setattr(alerts, "LOG", tmp_path / "a.log")
+    (tmp_path / "state").mkdir()
+    (tmp_path / "journal").mkdir()
+
+    async def go():
+        srv = TestServer(server.app(0), host="127.0.0.1")
+        await srv.start_server()
+        good = {"Host": "localhost:0"}
+        async with TestClient(srv) as c:
+            r = await c.get("/", headers=good)
+            assert r.status == 200 and "Trading desk" in await r.text()
+            assert (await c.get("/", headers={"Host": "cattivo.example"})).status == 403
+            assert (await c.get("/api/state", headers=good)).status == 200       # senza nodi non si rompe
+            assert (await c.post("/api/kill", headers=good)).status == 403 and not (tmp_path / "KILL").exists()
+            assert (await c.post("/api/kill", headers=good | {"X-Desk": "kill"})).status == 200 and (tmp_path / "KILL").exists()
+            assert (await c.post("/api/rearm", headers=good | {"X-Desk": "kill"})).status in (404, 405)
+    asyncio.run(go())
+
+
+def test_node_restarts_even_if_the_exchange_refuses_the_fee_table(tmp_path):
+    from desk.nt.universe import refresh_fees
+
+    def refuse():
+        raise RuntimeError("429")
+    f = tmp_path / "fees.json"
+    with pytest.raises(RuntimeError):
+        refresh_fees(refuse, f)                                              # mai letta: non si inventano commissioni
+    f.write_text("{}")
+    assert refresh_fees(refuse, f) is False and refresh_fees(lambda: None, f) is True
+    os.utime(f, (time.time() - 8 * 86400,) * 2)
+    with pytest.raises(RuntimeError):
+        refresh_fees(refuse, f)
+
+
+def test_rearm_waits_for_midnight_after_a_daily_loss(tmp_path, monkeypatch, capsys):
+    """Riarmare lo stesso giorno farebbe scattare di nuovo il blocco: il limite di giornata non si aggira."""
+    monkeypatch.setattr(main, "ROOT", tmp_path)
+    (tmp_path / "var/state").mkdir(parents=True)
+
+    def put(name, day_pnl, wall):
+        (tmp_path / f"var/state/status-{name}.json").write_text(json.dumps({"name": name, "wall": wall, "equity": 50_000.0 + day_pnl, "day_pnl": day_pnl}))
+    now = 1_800_000_000 // 86400 * 86400 + 50_000.0
+    put("a", -1_900.0, now)
+    put("b", -1_900.0, now)
+    assert not main.day_locked(now)                                # 3,8%
+    put("b", -2_100.0, now)
+    assert main.day_locked(now)                                    # un nodo oltre il 4% del suo capitale basta
+    put("b", 500.0, now)
+    assert not main.day_locked(now)
+    put("a", -2_100.0, now)
+    assert main.day_locked(now) and not main.day_locked(now + 86400)       # il giorno dopo si può
+
+
+def test_dashboard_shows_the_node_closest_to_each_limit():
+    from desk.monitor.server import limits
+    a = st(equity=75_000.0, day_pnl=0.0, peak=75_000.0, exposure={"gross": 75_000.0, "heat": 1_500.0})
+    b = st(equity=24_250.0, day_pnl=-750.0, peak=25_500.0, exposure={"gross": 2_425.0, "heat": 1_212.5})
+    x = {k: v for k, v, _, _ in limits([a, b])}
+    assert x["Perdita di giornata"] == 0.03 and x["Rischio agli stop"] == 0.05 and x["Leva lorda"] == 1.0      # sul totale sarebbero 0,75%, 2,7% e 0,78
+    assert round(x["Drawdown dal massimo"], 4) == round(1_250 / 25_500, 4)
+    assert [v for _, v, _, _ in limits([])] == [0.0] * 4
+
+
+def test_daily_report_is_about_the_day_that_just_ended():
+    from desk.monitor.server import daily
+    m = 1_800_000_000 // 86400 * 86400                                      # una mezzanotte UTC
+    ss = [{"name": "a", "stage": "PROBATION", "mult": 0.5}, {"name": "b", "stage": "INCUBATION", "mult": 0.25}]
+    h = [[m - 50_000, 100_010.0, 100_000.0, {"a": 10.0, "b": 0.0}], [m - 20, 100_100.0, 100_000.0, {"a": 150.0, "b": -50.0}]]
+    first = daily(h, m + 310, ss)
+    assert "Giornata +100.00 $ (+0.10%) | da inizio +100.00 $ (+0.10%)" in first and first.index("a: +150.00") < first.index("b: -50.00")
+    h += [[m + 5, 100_100.0, 100_000.0, {"a": 150.0, "b": -50.0}], [m + 86_390, 125_300.0, 125_000.0, {"a": 350.0, "b": -50.0, "c": 0.0}], [m + 86_405, 125_900.0, 125_000.0, {"a": 950.0, "b": -50.0, "c": 0.0}]]
+    second = daily(h, m + 86_400 + 310, ss)                                  # un nodo in più porta capitale, non guadagno; quello che succede dopo mezzanotte è di oggi
+    assert "Giornata +200.00 $" in second and "da inizio +300.00 $ (+0.24%)" in second and "b:" not in second and "c:" not in second
+    assert daily(h, m + 3 * 86_400 + 310, ss) is None and daily([], m, ss) is None        # ieri era spento: niente da raccontare

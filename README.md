@@ -1,1 +1,161 @@
 # Trading-desk-aggressiva
+
+Un desk che cerca, prova e fa girare strategie su crypto, mercati di previsione, azioni, indici, materie prime e valute.
+**Opera solo in paper: prezzi veri, denaro finto.** Nel codice non esiste un modo per mandare ordini reali.
+
+## Partire
+
+Serve un server Linux con 4 CPU, 8 GB di RAM (il desk ne usa 1, con la ricerca continua circa 5), 20 GB di disco e [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone <questo repository> ~/trading-desk && cd ~/trading-desk
+```
+```bash
+scripts/setup_envs.sh desk nautilus
+```
+```bash
+envs/desk/bin/python -m desk up
+```
+
+Il desk parte senza nessuna chiave. Le prime posizioni arrivano dopo circa tre minuti, quelle del comitato di agenti dopo sei o sette: al primo avvio scarica la sua storia. La dashboard è su <http://127.0.0.1:8787> ed è visibile solo dalla macchina stessa. Da un altro computer:
+
+```bash
+ssh -L 8787:127.0.0.1:8787 utente@server
+```
+
+La ricerca continua di strategie ha bisogno anche dei dati storici (circa 1 GB, 10 minuti):
+
+```bash
+scripts/bootstrap_data.sh
+```
+
+## Comandi
+
+| Comando (`envs/desk/bin/python -m desk …`) | Cosa fa |
+|---|---|
+| `up` | avvia tutto e resta in primo piano; chi muore riparte da solo |
+| `down` | ferma tutto e salva lo stato |
+| `status` | guadagno, posizioni e strategie in questo momento |
+| `kill --motivo "…"` | chiude tutte le posizioni, blocca il desk e dice se ci è riuscito |
+| `rearm --motivo "…"` | sblocca dopo un kill, solo a mano e con un motivo; poi `down` e `up`. Dopo una perdita di giornata si può dal giorno dopo |
+
+Il pulsante "Ferma tutto" della dashboard fa la stessa cosa di `kill`. Anche creare il file `var/KILL` basta.
+
+## Sempre acceso
+
+```bash
+mkdir -p ~/.config/systemd/user && cp deploy/trading-desk.service ~/.config/systemd/user/
+```
+```bash
+systemctl --user enable --now trading-desk && sudo loginctl enable-linger $USER
+```
+
+Lo spazio su disco ha un tetto. Il nastro dei prezzi tiene gli ultimi 4 GB, circa quattro giorni (si cambia con `DESK_TAPE_GB` in `.env`). I log girano a 20 MB. Il registro delle decisioni si comprime dopo due giorni e resta per un anno. Sotto i 2 GB liberi arriva un avviso; sotto 0,3 GB scatta il kill-switch, perché lo stato non si potrebbe più salvare.
+
+## Chiavi
+
+Copia `.env.example` in `.env` e compila solo ciò che ti serve. Sono tutte facoltative.
+
+| Chiave | A cosa serve |
+|---|---|
+| Telegram o Discord | avvisi sul telefono: kill-switch, limiti superati, nodi fermi o senza prezzi, segnali che non si calcolano più, e ogni notte il rapporto della giornata |
+| Alpaca, conto **di prova** | accende la strategia sul funding azionario. Le chiavi di un conto reale vengono rifiutate |
+| OANDA, conto **practice** | prezzi e ordini di prova sul forex. Oggi nessuna strategia sul forex ha superato le prove: il nodo ascolta e basta |
+| Anthropic, Tauric o altri modelli | pareri di agenti linguistici, sempre in ombra: mai ordini |
+
+I nodi Alpaca e OANDA partono da soli appena le chiavi compaiono nel file. Per gli avvisi serve un `down` e un `up`: all'avvio arriva un messaggio che dice quali canali funzionano. Le istruzioni per ottenere le chiavi di Telegram e Discord sono in `.env.example`.
+
+## Limiti di rischio
+
+Sono scritti in [`desk/core/limits.py`](desk/core/limits.py), non in un file di configurazione. Da fuori si possono solo stringere. Ogni nodo li applica al proprio capitale. Il kill-switch invece è comune: se scatta in un nodo, si fermano tutti.
+
+| Limite | Valore | Cosa succede |
+|---|---|---|
+| Perdita di giornata | 2% | le nuove posizioni si dimezzano |
+| Perdita di giornata | 4% | kill-switch |
+| Calo dal massimo | 15% | kill-switch; dopo il riarmo si misura dal capitale di quel momento |
+| Rischio totale agli stop | 10% del capitale | ordine ridotto o rifiutato |
+| Leva lorda | 6x (crypto 4x, valute 6x, indici 5x, azioni 3x) | ordine ridotto o rifiutato |
+| Perdita di giornata di una strategia | 2% | quella strategia si ferma fino a domani |
+| Mercato di previsione singolo | 3% del capitale | ordine ridotto o rifiutato |
+| Ordini impazziti, dati fermi, conti che non tornano, disco pieno | – | kill-switch |
+
+Un controllore separato (`watchdog`) rilegge tutto da fuori e può far scattare il blocco anche se un nodo è bloccato.
+
+Il kill-switch cancella gli ordini, chiude tutto e resta scattato anche dopo un riavvio. Nelle prove del 22/12/2026, in paper:
+
+| Situazione | Tempo per chiudere tutto |
+|---|---|
+| desk in funzione, 14 posizioni su due mercati | 0,6 secondi |
+| nodi uccisi di colpo, kill dato mentre erano spenti, 22 posizioni | 13 secondi, riavvio compreso |
+
+Se dopo 30 secondi resta aperto qualcosa, arriva un avviso. Le azioni si possono vendere solo a borsa aperta: a borsa chiusa la vendita resta in coda per l'apertura.
+
+## Strategie in campo
+
+| Strategia | Idea | Stato |
+|---|---|---|
+| Momentum | segue la forza relativa fra le crypto più scambiate | confermata su dati mai visti |
+| Comitato di agenti | sei agenti votano su Bitcoin ed Ether una volta al giorno | taglia ridotta |
+| Fabbrica | formule trovate dalla ricerca automatica | taglia ridotta |
+| Rimbalzo dai crolli | compra i crolli estremi, quasi sempre ferma | taglia minima |
+| Premi Polymarket | quota sui mercati di previsione che pagano la liquidità | taglia ridotta |
+| Market making | quota fra due mercati dello stesso titolo | non dimostrato, taglia minima |
+| Funding azionario | vende il perpetual e compra l'azione vera, incassa il funding | aspetta le chiavi Alpaca |
+
+Una strategia può avere due gambe in due nodi diversi, come il funding azionario. In quel caso i limiti di perdita guardano le due gambe insieme.
+
+## Come una strategia arriva a operare
+
+1. **Ricerca** su dati storici, con commissioni, slippage e funding.
+2. **Prove più dure:** costi moltiplicati, esecuzione in ritardo, periodi mai guardati. Si contano tutti i tentativi: più idee si provano, più alta è la soglia.
+3. **Paper a un quarto o a metà della size.** La size sale solo se i risultati dal vivo superano una soglia statistica che resta valida anche guardandola ogni giorno. Se peggiorano, scende da sola. Se cambiano i parametri, le prove ripartono da zero.
+
+Le idee provate, comprese quelle bocciate, sono in [`config/ricerca.json`](config/ricerca.json) e nella dashboard.
+
+## Cartelle
+
+| Cartella | Contenuto |
+|---|---|
+| `desk/core` | rischio, contabilità, kill-switch, allocazione, registro delle decisioni |
+| `desk/nt` | nodo Hyperliquid su NautilusTrader (crypto, azioni, indici, materie prime e valute come perpetual) |
+| `desk/poly` | nodo Polymarket |
+| `desk/brokers` | nodi Alpaca e OANDA, solo conti di prova |
+| `desk/strategies`, `desk/signals` | strategie e calcolo dei segnali |
+| `desk/swarm` | agenti: funding, flussi, volatilità, notizie, probabilità |
+| `desk/research` | verifiche storiche e fabbrica automatica di strategie |
+| `desk/bridges` | ponti con gli altri strumenti |
+| `desk/monitor`, `desk/ops` | dashboard, avvisi, controllore, supervisore |
+| `var` | stato, log, registro di ogni decisione con il motivo (`var/journal`). Non finisce nel repository |
+
+## I 20 progetti di partenza
+
+Ognuno sta nel proprio ambiente. Si installano per nome, per esempio `scripts/setup_envs.sh freqtrade jesse`, e si provano con `scripts/smoke.sh`.
+
+| Progetto | Come è usato |
+|---|---|
+| nautilus_trader | motore del nodo Hyperliquid, registratore dei prezzi, prove sul nastro registrato |
+| vectorbt | prove di massa e riscrittura indipendente del momentum |
+| Lean | rifà il momentum con i propri conti di funding, margine e lotti |
+| jesse | rifà il comitato di agenti su candele da un minuto |
+| zipline-reloaded | rifà la regola sulle azioni |
+| freqtrade, che dentro usa ccxt | tiene in simulazione le stesse posizioni del desk |
+| hummingbot | market making in simulazione |
+| yfinance | storia dei prezzi delle azioni |
+| Kronos, Qlib | modelli di previsione: provati e bocciati |
+| TradingAgents, ai-hedge-fund, Vibe-Trading | installati, aspettano la chiave di un modello linguistico |
+| RD-Agent | installato, aspetta una chiave e Docker |
+| alpaca-mcp-server | installato, aspetta le chiavi Alpaca |
+| OpenBB | installato e funzionante, ma nessuna strategia ne ha bisogno |
+| flint | non usato: fermo al 2019 e pensato per Spark |
+| agent_skills (Jane Street) | non usato: contiene un tutor per studiare, niente sul trading |
+| advisor-center-agent-skills (BlackRock) | non usato: serve un account riservato ai consulenti finanziari |
+
+## Limiti da conoscere
+
+- A server spento o sospeso il desk non controlla niente: gli stop e il kill-switch tornano ad agire solo quando riparte, e fino ad allora non arriva nessun avviso. Serve una macchina sempre accesa. Al ritorno le posizioni si valutano ai prezzi del momento, il funding delle ore saltate si paga con i tassi veri e arriva un avviso con la durata dell'assenza.
+- Il paper non vede la reazione degli altri: quando offriamo prezzi noi, i risultati veri saranno peggiori.
+- I premi di Polymarket sono una stima fatta con la loro formula pubblica, non un pagamento ricevuto.
+- Polymarket non accetta nuove posizioni da vari paesi, Italia compresa ([elenco ufficiale](https://docs.polymarket.com/api-reference/geoblock)). Il paper legge solo dati pubblici, ma da un server in Italia il sito può essere irraggiungibile: in quel caso arriva un avviso e gli altri mercati lavorano lo stesso.
+- NautilusTrader 2 è una versione candidata: gli autori sconsigliano di usarla con denaro vero.
+- Passare al denaro reale richiede codice che oggi non c'è, oltre a una frase scritta a mano da una persona, almeno una strategia confermata e il kill-switch a posto. Prima vanno verificate le regole del tuo paese su leva, exchange e mercati di previsione.

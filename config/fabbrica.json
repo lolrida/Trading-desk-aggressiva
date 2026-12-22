@@ -1,0 +1,4282 @@
+{
+"tentativi": 106182,
+"formule": [
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"pos",
+336
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.99, a costi di stress 0.80, probabilità 0.898 contro soglia 0.950 (tentativo n. 1)",
+"sr": 1.6061429099681344,
+"sr_val": 1.7097466627162823,
+"sr_hold": 0.9863233001199999,
+"p_hold": 0.8982332931617105,
+"ts": 1797914108
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"pos",
+336
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 7,
+"top": 20,
+"q": 0.1
+},
+"stage": "PAPER",
+"why": "2020-2021: Sharpe 2.57, a costi di stress 2.28, probabilità 1.000 contro soglia 0.983 (tentativo n. 2)",
+"sr": 1.4554669987394229,
+"sr_val": 2.6836539309179877,
+"sr_hold": 2.5731248571706313,
+"p_hold": 0.9996776717563868,
+"ts": 1797914247
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+],
+"cfg": {
+"mode": "ts",
+"step": 24,
+"hold": 2,
+"top": 40,
+"q": 0.3
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.29, a costi di stress 0.85, probabilità 0.960 contro soglia 0.992 (tentativo n. 3); tolto il momentum Sharpe 1.26, probabilità 0.956",
+"sr": 1.8020527073254062,
+"sr_val": 0.9848163373555983,
+"sr_hold": 1.2862008737722905,
+"p_hold": 0.959701713345878,
+"ts": 1797914993
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"p",
+"skew",
+336
+]
+]
+],
+[
+"p",
+"accel",
+24
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "PAPER",
+"why": "2020-2021: Sharpe 1.99, a costi di stress 1.86, probabilità 0.997 contro soglia 0.995 (tentativo n. 4); tolto il momentum Sharpe 1.62, probabilità 0.987",
+"sr": 1.7255541721827101,
+"sr_val": 1.506850526063019,
+"sr_hold": 1.9906722391049667,
+"p_hold": 0.9967387573669911,
+"ts": 1797915022
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"p",
+"range",
+168
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.09, a costi di stress 1.08, probabilità 0.926 contro soglia 0.997 (tentativo n. 5); tolto il momentum Sharpe 0.37, probabilità 0.691",
+"sr": 1.6244525531810716,
+"sr_val": 2.265549374600752,
+"sr_hold": 1.0894331794218743,
+"p_hold": 0.9258101769993037,
+"ts": 1797915101
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+1440
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.19, a costi di stress 1.05, probabilità 0.939 contro soglia 0.998 (tentativo n. 6); tolto il momentum Sharpe 0.51, probabilità 0.752",
+"sr": 1.8363943105792784,
+"sr_val": 1.3366373108222376,
+"sr_hold": 1.1852700699324714,
+"p_hold": 0.938545512482402,
+"ts": 1797915327
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"vol",
+168
+]
+],
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.12, a costi di stress 0.08, probabilità 0.563 contro soglia 0.999 (tentativo n. 8); tolto il momentum Sharpe 0.01, probabilità 0.507",
+"sr": 2.1125720837202495,
+"sr_val": 0.7992946913966689,
+"sr_hold": 0.11761066698265991,
+"p_hold": 0.5630935661935046,
+"ts": 1797915452
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.18, a costi di stress 0.66, probabilità 0.944 contro soglia 0.998 (tentativo n. 7); tolto il momentum Sharpe 0.84, probabilità 0.871",
+"sr": 2.1933994343818415,
+"sr_val": 1.2273982981177618,
+"sr_hold": 1.1795666883606681,
+"p_hold": 0.9440961979922851,
+"ts": 1797915458
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 20,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.17, a costi di stress 0.91, probabilità 0.940 contro soglia 0.999 (tentativo n. 9); tolto il momentum Sharpe 0.38, probabilità 0.694",
+"sr": 1.470708103901414,
+"sr_val": 2.190913584352913,
+"sr_hold": 1.1663114118866666,
+"p_hold": 0.9400509580972346,
+"ts": 1797915485
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"pos",
+8
+]
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.00, a costi di stress 0.86, probabilità 0.904 contro soglia 0.999 (tentativo n. 10); tolto il momentum Sharpe 0.49, probabilità 0.745",
+"sr": 1.5356912238857443,
+"sr_val": 2.5274038751461307,
+"sr_hold": 0.9973338497250597,
+"p_hold": 0.904243095099021,
+"ts": 1797915515
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"vol",
+168
+]
+],
+[
+"min",
+[
+"p",
+"maxr",
+24
+],
+[
+"p",
+"pos",
+336
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.45, a costi di stress 0.23, probabilità 0.729 contro soglia 0.999 (tentativo n. 11); tolto il momentum Sharpe 0.25, probabilità 0.630",
+"sr": 1.6525568740653807,
+"sr_val": 2.037502976233827,
+"sr_hold": 0.4534140171588512,
+"p_hold": 0.7287107494966476,
+"ts": 1797915616
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"vol",
+168
+]
+],
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+168
+]
+],
+[
+"p",
+"pos",
+1440
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.83, a costi di stress 0.71, probabilità 0.858 contro soglia 0.999 (tentativo n. 12); tolto il momentum Sharpe 0.02, probabilità 0.512",
+"sr": 1.992991614767969,
+"sr_val": 1.3050484290511926,
+"sr_hold": 0.8250657898951618,
+"p_hold": 0.8580822610486536,
+"ts": 1797915746
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"auto",
+1440
+]
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.49, a costi di stress 0.30, probabilità 0.745 contro soglia 0.999 (tentativo n. 13); tolto il momentum Sharpe -0.18, probabilità 0.401",
+"sr": 1.695733668558444,
+"sr_val": 2.697798867870132,
+"sr_hold": 0.4889606332599728,
+"p_hold": 0.7446088439020151,
+"ts": 1797915776
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 2,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.09, a costi di stress 0.97, probabilità 0.926 contro soglia 1.000 (tentativo n. 14); tolto il momentum Sharpe 0.59, probabilità 0.785",
+"sr": 1.96522303933132,
+"sr_val": 1.5176725408311755,
+"sr_hold": 1.0867799370949394,
+"p_hold": 0.9258860217326927,
+"ts": 1797915805
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+336
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.94, a costi di stress 0.82, probabilità 0.891 contro soglia 1.000 (tentativo n. 15); tolto il momentum Sharpe -0.07, probabilità 0.461",
+"sr": 2.138817533042961,
+"sr_val": 1.3097497514313998,
+"sr_hold": 0.9438288771834064,
+"p_hold": 0.8911113481719868,
+"ts": 1797915821
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"abs",
+[
+"p",
+"range",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 1,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.19, a costi di stress 0.79, probabilità 0.943 contro soglia 1.000 (tentativo n. 16); tolto il momentum Sharpe 0.94, probabilità 0.894",
+"sr": 1.8815682238726834,
+"sr_val": 2.2476680526979815,
+"sr_hold": 1.1865982498183452,
+"p_hold": 0.9432063536313452,
+"ts": 1797915840
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"resid",
+8
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.29, a costi di stress 1.06, probabilità 0.952 contro soglia 1.000 (tentativo n. 17); tolto il momentum Sharpe 0.64, probabilità 0.803",
+"sr": 2.1741425848319786,
+"sr_val": 1.3136355554545596,
+"sr_hold": 1.2883943167078837,
+"p_hold": 0.951841436121045,
+"ts": 1797915847
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 8,
+"hold": 3,
+"top": 20,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.76, a costi di stress 1.19, probabilità 0.993 contro soglia 1.000 (tentativo n. 18); tolto il momentum Sharpe 1.35, probabilità 0.971",
+"sr": 1.3169537795385675,
+"sr_val": 2.432459122197203,
+"sr_hold": 1.7552019253845736,
+"p_hold": 0.9934178626047696,
+"ts": 1797915861
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"vol",
+168
+]
+],
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+168
+]
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.30, a costi di stress 0.13, probabilità 0.655 contro soglia 1.000 (tentativo n. 19); tolto il momentum Sharpe -0.49, probabilità 0.253",
+"sr": 1.8143838565740869,
+"sr_val": 1.7408193166264603,
+"sr_hold": 0.2968467942976355,
+"p_hold": 0.6553404596236105,
+"ts": 1797915885
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"vol",
+168
+]
+],
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+168
+]
+],
+[
+"p",
+"range",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.47, a costi di stress -0.57, probabilità 0.261 contro soglia 1.000 (tentativo n. 20); tolto il momentum Sharpe -1.19, probabilità 0.052",
+"sr": 1.627713684904696,
+"sr_val": 2.082344741624584,
+"sr_hold": -0.4707447190099357,
+"p_hold": 0.2605143340460711,
+"ts": 1797915998
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"auto",
+8
+],
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.41, a costi di stress 0.24, probabilità 0.708 contro soglia 1.000 (tentativo n. 21); tolto il momentum Sharpe -0.27, probabilità 0.358",
+"sr": 2.2351385716970196,
+"sr_val": 1.7254371937857027,
+"sr_hold": 0.40734975659722084,
+"p_hold": 0.7081725573048777,
+"ts": 1797916038
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"auto",
+8
+],
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 40,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.49, a costi di stress 0.18, probabilità 0.746 contro soglia 1.000 (tentativo n. 22); tolto il momentum Sharpe -0.21, probabilità 0.387",
+"sr": 1.4285047799185686,
+"sr_val": 2.3396310805635356,
+"sr_hold": 0.4892549981520611,
+"p_hold": 0.7456770312083788,
+"ts": 1797916044
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"neg",
+[
+"p",
+"skew",
+4
+]
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.41, a costi di stress 0.31, probabilità 0.705 contro soglia 1.000 (tentativo n. 23); tolto il momentum Sharpe -0.14, probabilità 0.423",
+"sr": 2.2993875897016998,
+"sr_val": 1.365822018939956,
+"sr_hold": 0.4064892614362569,
+"p_hold": 0.7053870954720785,
+"ts": 1797916144
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"vol",
+72
+]
+],
+[
+"min",
+[
+"p",
+"pos",
+336
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"range",
+8
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.79, a costi di stress 0.66, probabilità 0.848 contro soglia 1.000 (tentativo n. 24); tolto il momentum Sharpe 0.32, probabilità 0.665",
+"sr": 1.8716665866752529,
+"sr_val": 2.68017256850596,
+"sr_hold": 0.7908215950783987,
+"p_hold": 0.8481991568205876,
+"ts": 1797916179
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"auto",
+168
+]
+],
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+168
+]
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.54, a costi di stress 0.56, probabilità 0.763 contro soglia 1.000 (tentativo n. 25); tolto il momentum Sharpe -0.27, probabilità 0.359",
+"sr": 2.383835073668299,
+"sr_val": 0.965467662742424,
+"sr_hold": 0.5353677716249987,
+"p_hold": 0.7632637616592629,
+"ts": 1797916203
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"auto",
+24
+]
+],
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"p",
+"volu",
+168
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.39, a costi di stress 0.25, probabilità 0.705 contro soglia 1.000 (tentativo n. 26); tolto il momentum Sharpe -0.28, probabilità 0.354",
+"sr": 1.859784548793106,
+"sr_val": 1.9015653530071093,
+"sr_hold": 0.3931240687134013,
+"p_hold": 0.704724683118551,
+"ts": 1797916209
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"skew",
+336
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.90, a costi di stress 1.83, probabilità 0.996 contro soglia 1.000 (tentativo n. 28); tolto il momentum Sharpe 1.34, probabilità 0.969",
+"sr": 2.345112654377966,
+"sr_val": 1.0905172534327765,
+"sr_hold": 1.9018301002542408,
+"p_hold": 0.9959756181717012,
+"ts": 1797916283
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"min",
+[
+"p",
+"pos",
+72
+],
+[
+"mul",
+[
+"p",
+"volu",
+72
+],
+[
+"p",
+"volu",
+720
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.20, a costi di stress 1.02, probabilità 0.940 contro soglia 1.000 (tentativo n. 27); tolto il momentum Sharpe 0.53, probabilità 0.762",
+"sr": 2.170739744541987,
+"sr_val": 2.222875487520603,
+"sr_hold": 1.195184609703019,
+"p_hold": 0.9399593363833558,
+"ts": 1797916285
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"min",
+[
+"p",
+"pos",
+72
+],
+[
+"mul",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+720
+]
+]
+]
+],
+[
+"p",
+"range",
+4
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.18, a costi di stress -0.05, probabilità 0.596 contro soglia 1.000 (tentativo n. 29); tolto il momentum Sharpe -0.37, probabilità 0.305",
+"sr": 2.3153022466369713,
+"sr_val": 1.6191614362643527,
+"sr_hold": 0.18094468687629478,
+"p_hold": 0.596020952384915,
+"ts": 1797916350
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"mul",
+[
+"p",
+"range",
+72
+],
+[
+"p",
+"volu",
+720
+]
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.34, a costi di stress 0.24, probabilità 0.679 contro soglia 1.000 (tentativo n. 30); tolto il momentum Sharpe -0.66, probabilità 0.189",
+"sr": 2.136606027500111,
+"sr_val": 0.8602493054446978,
+"sr_hold": 0.33921967031979283,
+"p_hold": 0.6787458275083246,
+"ts": 1797916407
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+72
+],
+[
+"mul",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.22, a costi di stress 0.08, probabilità 0.616 contro soglia 1.000 (tentativo n. 31); tolto il momentum Sharpe -0.33, probabilità 0.327",
+"sr": 1.4171688107643434,
+"sr_val": 2.6440795373887216,
+"sr_hold": 0.21999946365075612,
+"p_hold": 0.6164307604574347,
+"ts": 1797916414
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+168
+]
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 40,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.13, a costi di stress -0.17, probabilità 0.571 contro soglia 1.000 (tentativo n. 32); tolto il momentum Sharpe -0.78, probabilità 0.140",
+"sr": 1.7719094307957313,
+"sr_val": 1.938914957718581,
+"sr_hold": 0.13215844483127676,
+"p_hold": 0.5707383724766554,
+"ts": 1797916554
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+720,
+1,
+[
+"min",
+[
+"p",
+"auto",
+720
+],
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"pos",
+72
+]
+]
+]
+]
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.22, a costi di stress -0.37, probabilità 0.381 contro soglia 1.000 (tentativo n. 33); tolto il momentum Sharpe -1.01, probabilità 0.086",
+"sr": 1.7220146447800757,
+"sr_val": 1.978556796245345,
+"sr_hold": -0.22480054333072164,
+"p_hold": 0.38075907611619786,
+"ts": 1797916572
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+4
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.18, a costi di stress 0.08, probabilità 0.593 contro soglia 1.000 (tentativo n. 34); tolto il momentum Sharpe -0.10, probabilità 0.444",
+"sr": 3.3229647612021305,
+"sr_val": 0.9594899349142283,
+"sr_hold": 0.1755102184556773,
+"p_hold": 0.59294666717523,
+"ts": 1797916802
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.39, a costi di stress 0.31, probabilità 0.698 contro soglia 1.000 (tentativo n. 36); tolto il momentum Sharpe 0.13, probabilità 0.570",
+"sr": 2.2891708160673554,
+"sr_val": 1.1146894181042635,
+"sr_hold": 0.3934079003936072,
+"p_hold": 0.6981654227264071,
+"ts": 1797916944
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+168
+]
+]
+]
+]
+],
+[
+"p",
+"resid",
+336
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.33, a costi di stress 0.19, probabilità 0.672 contro soglia 1.000 (tentativo n. 35); tolto il momentum Sharpe -0.43, probabilità 0.281",
+"sr": 2.0733967982088246,
+"sr_val": 1.6651836463946235,
+"sr_hold": 0.3334682155542166,
+"p_hold": 0.6720688140731863,
+"ts": 1797916948
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"sub",
+[
+"p",
+"auto",
+4
+],
+[
+"p",
+"volchg",
+168
+]
+]
+]
+],
+[
+"p",
+"volu",
+24
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.01, a costi di stress -0.21, probabilità 0.507 contro soglia 1.000 (tentativo n. 37); tolto il momentum Sharpe -0.49, probabilità 0.255",
+"sr": 1.7708524865764488,
+"sr_val": 2.2255033553505283,
+"sr_hold": 0.012758937085246584,
+"p_hold": 0.5068871050971426,
+"ts": 1797916962
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"auto",
+72
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.28, a costi di stress -0.54, probabilità 0.350 contro soglia 1.000 (tentativo n. 38); tolto il momentum Sharpe -0.26, probabilità 0.360",
+"sr": 2.3805705372928774,
+"sr_val": 1.0997937095150634,
+"sr_hold": -0.2826802276859061,
+"p_hold": 0.34973533294046416,
+"ts": 1797917083
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"p",
+"auto",
+72
+]
+],
+[
+"min",
+[
+"sub",
+[
+"p",
+"accel",
+1440
+],
+[
+"p",
+"accel",
+4
+]
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.23, a costi di stress 0.11, probabilità 0.620 contro soglia 1.000 (tentativo n. 39); tolto il momentum Sharpe -0.68, probabilità 0.177",
+"sr": 2.339334272419857,
+"sr_val": 1.6514172106007163,
+"sr_hold": 0.22734983631299907,
+"p_hold": 0.6201281993022545,
+"ts": 1797917206
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"resid",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.04, a costi di stress 0.90, probabilità 0.918 contro soglia 1.000 (tentativo n. 40); tolto il momentum Sharpe 0.28, probabilità 0.647",
+"sr": 2.0527445423457444,
+"sr_val": 1.4969885632029845,
+"sr_hold": 1.0383940097660826,
+"p_hold": 0.9178806061636178,
+"ts": 1797917215
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+4
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 20,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.45, a costi di stress 0.28, probabilità 0.727 contro soglia 1.000 (tentativo n. 41); tolto il momentum Sharpe 0.10, probabilità 0.552",
+"sr": 1.8844842312993129,
+"sr_val": 2.344196081314024,
+"sr_hold": 0.44895981616032093,
+"p_hold": 0.7266393962097775,
+"ts": 1797917301
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 40,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.88, a costi di stress 0.62, probabilità 0.884 contro soglia 1.000 (tentativo n. 42); tolto il momentum Sharpe 0.36, probabilità 0.687",
+"sr": 1.8812498383322318,
+"sr_val": 1.776284734278873,
+"sr_hold": 0.8838745174150519,
+"p_hold": 0.8835789962314917,
+"ts": 1797917433
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+168
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.25, a costi di stress -0.38, probabilità 0.366 contro soglia 1.000 (tentativo n. 43); tolto il momentum Sharpe -0.45, probabilità 0.267",
+"sr": 2.536680421314773,
+"sr_val": 0.7033817910881329,
+"sr_hold": -0.25035798752306154,
+"p_hold": 0.3658696684248378,
+"ts": 1797917535
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"neg",
+[
+"p",
+"fund",
+168
+]
+],
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.05, a costi di stress 0.95, probabilità 0.910 contro soglia 1.000 (tentativo n. 44); tolto il momentum Sharpe 0.37, probabilità 0.688",
+"sr": 2.359364408326881,
+"sr_val": 1.0327866241914079,
+"sr_hold": 1.0475719837581117,
+"p_hold": 0.9097927211446415,
+"ts": 1797917582
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+336
+]
+]
+],
+[
+"min",
+[
+"p",
+"volu",
+4
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.10, a costi di stress -0.03, probabilità 0.556 contro soglia 1.000 (tentativo n. 45); tolto il momentum Sharpe -0.47, probabilità 0.258",
+"sr": 2.114294773811157,
+"sr_val": 1.6045807746866454,
+"sr_hold": 0.10477854657317315,
+"p_hold": 0.556052123438698,
+"ts": 1797917746
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"add",
+[
+"p",
+"accel",
+168
+],
+[
+"p",
+"resid",
+1440
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.91, a costi di stress 0.80, probabilità 0.880 contro soglia 1.000 (tentativo n. 46); tolto il momentum Sharpe 0.05, probabilità 0.528",
+"sr": 2.3533218604683337,
+"sr_val": 1.1050818828221511,
+"sr_hold": 0.9057729716113171,
+"p_hold": 0.8801096432919076,
+"ts": 1797917755
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"range",
+4
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.47, a costi di stress -0.58, probabilità 0.261 contro soglia 1.000 (tentativo n. 47); tolto il momentum Sharpe -0.61, probabilità 0.197",
+"sr": 2.4393790526434582,
+"sr_val": 1.4870116345789441,
+"sr_hold": -0.4650609901670978,
+"p_hold": 0.26097276030768074,
+"ts": 1797917767
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+24
+],
+[
+"p",
+"volu",
+4
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 20,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.23, a costi di stress -0.44, probabilità 0.376 contro soglia 1.000 (tentativo n. 48); tolto il momentum Sharpe -0.75, probabilità 0.153",
+"sr": 1.7184061393510977,
+"sr_val": 2.6345669228521595,
+"sr_hold": -0.23329452966591271,
+"p_hold": 0.3760575725408815,
+"ts": 1797917818
+},
+{
+"expr": [
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+24
+]
+]
+],
+[
+"min",
+[
+"p",
+"volchg",
+24
+],
+[
+"p",
+"pos",
+720
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.36, a costi di stress 0.27, probabilità 0.685 contro soglia 1.000 (tentativo n. 49); tolto il momentum Sharpe 0.01, probabilità 0.504",
+"sr": 1.8786670853207295,
+"sr_val": 2.190082993801348,
+"sr_hold": 0.3617832057864411,
+"p_hold": 0.684862608436722,
+"ts": 1797917887
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"pos",
+720
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+168
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.58, a costi di stress 0.48, probabilità 0.777 contro soglia 1.000 (tentativo n. 50); tolto il momentum Sharpe 0.35, probabilità 0.679",
+"sr": 2.638917768515627,
+"sr_val": 1.232063457558396,
+"sr_hold": 0.5773050439966338,
+"p_hold": 0.7771481852048798,
+"ts": 1797917906
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"volu",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+168
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.02, a costi di stress -0.07, probabilità 0.489 contro soglia 1.000 (tentativo n. 51); tolto il momentum Sharpe -0.25, probabilità 0.366",
+"sr": 2.479508631609342,
+"sr_val": 1.1648698074765589,
+"sr_hold": -0.020578616341126392,
+"p_hold": 0.48889509231035233,
+"ts": 1797918013
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+24
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+168
+],
+[
+"p",
+"fund",
+336
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.46, a costi di stress 0.21, probabilità 0.731 contro soglia 1.000 (tentativo n. 52); tolto il momentum Sharpe 0.04, probabilità 0.521",
+"sr": 2.4232054498415834,
+"sr_val": 0.9295055376193874,
+"sr_hold": 0.4601551363447341,
+"p_hold": 0.7311340206105486,
+"ts": 1797918047
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+8
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.09, a costi di stress -0.34, probabilità 0.451 contro soglia 1.000 (tentativo n. 53); tolto il momentum Sharpe -0.17, probabilità 0.411",
+"sr": 2.3599722939524184,
+"sr_val": 0.9080621637050179,
+"sr_hold": -0.09138698400740072,
+"p_hold": 0.45067671071344406,
+"ts": 1797918067
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+4
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+4
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 20,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.46, a costi di stress 0.21, probabilità 0.733 contro soglia 1.000 (tentativo n. 54); tolto il momentum Sharpe -0.06, probabilità 0.467",
+"sr": 2.025737287143221,
+"sr_val": 1.9120949493422237,
+"sr_hold": 0.46417578623517247,
+"p_hold": 0.7332946348816041,
+"ts": 1797918122
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"range",
+24
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+4
+],
+[
+"p",
+"volu",
+4
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.62, a costi di stress -0.70, probabilità 0.196 contro soglia 1.000 (tentativo n. 55); tolto il momentum Sharpe -0.80, probabilità 0.131",
+"sr": 2.802339895540083,
+"sr_val": 0.899800729051646,
+"sr_hold": -0.6199454633826652,
+"p_hold": 0.19620253821603761,
+"ts": 1797918158
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+72
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+24
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.3
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.58, a costi di stress 0.50, probabilità 0.781 contro soglia 1.000 (tentativo n. 56); tolto il momentum Sharpe 0.10, probabilità 0.551",
+"sr": 2.4757369892985808,
+"sr_val": 0.7981791632811068,
+"sr_hold": 0.5790270330589333,
+"p_hold": 0.7813989436692833,
+"ts": 1797918404
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"sq",
+[
+"p",
+"pos",
+168
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+24
+],
+[
+"p",
+"volu",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.23, a costi di stress -0.38, probabilità 0.378 contro soglia 1.000 (tentativo n. 57); tolto il momentum Sharpe -0.29, probabilità 0.347",
+"sr": 2.1708869122490175,
+"sr_val": 1.3774438735956875,
+"sr_hold": -0.22713528514077114,
+"p_hold": 0.3781207139071964,
+"ts": 1797918625
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+72
+],
+[
+"p",
+"volu",
+72
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"volu",
+8
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.74, a costi di stress 0.58, probabilità 0.839 contro soglia 1.000 (tentativo n. 58); tolto il momentum Sharpe 0.22, probabilità 0.618",
+"sr": 2.377541334423686,
+"sr_val": 0.7961499262070956,
+"sr_hold": 0.7447429317498293,
+"p_hold": 0.839270475487349,
+"ts": 1797918659
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+72
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"min",
+[
+"p",
+"vol",
+168
+],
+[
+"p",
+"pvcorr",
+1440
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.35, a costi di stress 0.31, probabilità 0.679 contro soglia 1.000 (tentativo n. 59); tolto il momentum Sharpe -0.36, probabilità 0.312",
+"sr": 2.371157674598662,
+"sr_val": 1.4454257757927982,
+"sr_hold": 0.34863161701123596,
+"p_hold": 0.6793526663448134,
+"ts": 1797918698
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+168
+],
+[
+"p",
+"volu",
+24
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 20,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.47, a costi di stress 0.40, probabilità 0.738 contro soglia 1.000 (tentativo n. 60); tolto il momentum Sharpe 0.12, probabilità 0.562",
+"sr": 2.2131692775587646,
+"sr_val": 1.5419272179286792,
+"sr_hold": 0.47423959821226247,
+"p_hold": 0.7379112946968202,
+"ts": 1797918752
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+336
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+72
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.02, a costi di stress 0.92, probabilità 0.906 contro soglia 1.000 (tentativo n. 61); tolto il momentum Sharpe 0.54, probabilità 0.760",
+"sr": 2.8317373075662675,
+"sr_val": 0.7272799767574833,
+"sr_hold": 1.0212875105462744,
+"p_hold": 0.9063115158036383,
+"ts": 1797918924
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+4
+],
+[
+"p",
+"volu",
+168
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+8
+],
+[
+"p",
+"volu",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe -0.85, a costi di stress -0.96, probabilità 0.119 contro soglia 1.000 (tentativo n. 62); tolto il momentum Sharpe -1.05, probabilità 0.070",
+"sr": 2.5044011273832023,
+"sr_val": 0.7547918612300017,
+"sr_hold": -0.8473639548351241,
+"p_hold": 0.11878388831903441,
+"ts": 1797919021
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"auto",
+72
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.17, a costi di stress 0.12, probabilità 0.592 contro soglia 1.000 (tentativo n. 63); tolto il momentum Sharpe 0.18, probabilità 0.597",
+"sr": 2.4645520169697543,
+"sr_val": 0.8207267441600747,
+"sr_hold": 0.1719763161412354,
+"p_hold": 0.5915938337001607,
+"ts": 1797919035
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+336
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 2,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.58, a costi di stress 0.41, probabilità 0.785 contro soglia 1.000 (tentativo n. 64); tolto il momentum Sharpe 0.24, probabilità 0.625",
+"sr": 2.6539536787648745,
+"sr_val": 1.4448513451627012,
+"sr_hold": 0.5846289252494152,
+"p_hold": 0.7847823377693348,
+"ts": 1797919365
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"auto",
+336
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.10, a costi di stress 0.06, probabilità 0.552 contro soglia 1.000 (tentativo n. 65); tolto il momentum Sharpe -0.23, probabilità 0.377",
+"sr": 2.9284547592432486,
+"sr_val": 0.8624536287097729,
+"sr_hold": 0.09744365726522734,
+"p_hold": 0.5522740109556405,
+"ts": 1797919760
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"auto",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.33, a costi di stress 0.26, probabilità 0.675 contro soglia 1.000 (tentativo n. 66); tolto il momentum Sharpe 0.09, probabilità 0.549",
+"sr": 2.143227317792894,
+"sr_val": 1.3994600413294864,
+"sr_hold": 0.33398139852857556,
+"p_hold": 0.6745612798489627,
+"ts": 1797919960
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+8
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+720
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.21, a costi di stress 0.18, probabilità 0.609 contro soglia 1.000 (tentativo n. 67); tolto il momentum Sharpe -0.13, probabilità 0.429",
+"sr": 2.664284644415455,
+"sr_val": 1.1682911600944401,
+"sr_hold": 0.20562550532341736,
+"p_hold": 0.6089156095009913,
+"ts": 1797920072
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"mkt_fund",
+72,
+-1,
+[
+"p",
+"ret",
+336
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"ret",
+8
+],
+[
+"p",
+"volu",
+168
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.30, a costi di stress 0.20, probabilità 0.656 contro soglia 1.000 (tentativo n. 68); tolto il momentum Sharpe 0.10, probabilità 0.552",
+"sr": 2.0736537331048557,
+"sr_val": 1.7904336825118483,
+"sr_hold": 0.30200971041856023,
+"p_hold": 0.6558444497254186,
+"ts": 1797920976
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+72
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+72
+],
+[
+"sq",
+[
+"p",
+"illiq",
+720
+]
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.34, a costi di stress 0.26, probabilità 0.676 contro soglia 1.000 (tentativo n. 69); tolto il momentum Sharpe -0.54, probabilità 0.231",
+"sr": 2.5478217672118326,
+"sr_val": 1.2621542538757153,
+"sr_hold": 0.3402138043746634,
+"p_hold": 0.6760761696586404,
+"ts": 1797921730
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"range",
+24
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+168
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.59, a costi di stress 0.47, probabilità 0.785 contro soglia 1.000 (tentativo n. 70); tolto il momentum Sharpe 0.43, probabilità 0.719",
+"sr": 2.43126255042842,
+"sr_val": 1.217188303962341,
+"sr_hold": 0.5934491653821874,
+"p_hold": 0.7854926300955831,
+"ts": 1797921856
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"range",
+24
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.95, a costi di stress 0.88, probabilità 0.897 contro soglia 1.000 (tentativo n. 71); tolto il momentum Sharpe 0.26, probabilità 0.636",
+"sr": 2.3865119673737807,
+"sr_val": 1.15848182148898,
+"sr_hold": 0.9538613669452942,
+"p_hold": 0.8965650674365855,
+"ts": 1797922311
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"fund",
+4
+],
+[
+"p",
+"volu",
+24
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.83, a costi di stress 0.73, probabilità 0.866 contro soglia 1.000 (tentativo n. 72); tolto il momentum Sharpe 0.44, probabilità 0.723",
+"sr": 2.445465061073442,
+"sr_val": 1.1361618121753632,
+"sr_hold": 0.8326517589643004,
+"p_hold": 0.8662360936521982,
+"ts": 1797923395
+},
+{
+"expr": [
+"min",
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+8
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+72
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+[
+"p",
+"ret",
+720
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.37, a costi di stress 0.31, probabilità 0.688 contro soglia 1.000 (tentativo n. 73); tolto il momentum Sharpe -0.33, probabilità 0.325",
+"sr": 2.140717694645181,
+"sr_val": 1.9324619874166604,
+"sr_hold": 0.3659467724854704,
+"p_hold": 0.6879150948540774,
+"ts": 1797923779
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"pvcorr",
+1440
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.76, a costi di stress 0.66, probabilità 0.847 contro soglia 1.000 (tentativo n. 74); tolto il momentum Sharpe -0.01, probabilità 0.496",
+"sr": 2.399091053437943,
+"sr_val": 1.2326622613852187,
+"sr_hold": 0.7626095491528612,
+"p_hold": 0.846791678535513,
+"ts": 1797923965
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+8
+],
+[
+"p",
+"maxr",
+8
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"resid",
+8
+],
+[
+"p",
+"volu",
+8
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.04, a costi di stress -0.09, probabilità 0.521 contro soglia 1.000 (tentativo n. 75); tolto il momentum Sharpe 0.07, probabilità 0.535",
+"sr": 2.708547443636672,
+"sr_val": 0.8181057828541108,
+"sr_hold": 0.03867925677503965,
+"p_hold": 0.5208170070790505,
+"ts": 1797924760
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+8
+],
+[
+"p",
+"maxr",
+8
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"sq",
+[
+"p",
+"volu",
+72
+]
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.29, a costi di stress 0.13, probabilità 0.650 contro soglia 1.000 (tentativo n. 76); tolto il momentum Sharpe -0.18, probabilità 0.402",
+"sr": 2.1782097122661854,
+"sr_val": 1.9042534935413642,
+"sr_hold": 0.2906919569042206,
+"p_hold": 0.6503374224733023,
+"ts": 1797924800
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+8
+],
+[
+"p",
+"maxr",
+8
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.14, a costi di stress -0.02, probabilità 0.575 contro soglia 1.000 (tentativo n. 77); tolto il momentum Sharpe -0.20, probabilità 0.391",
+"sr": 2.5336740121037886,
+"sr_val": 1.1884528335866582,
+"sr_hold": 0.1402977511259308,
+"p_hold": 0.5749311464533888,
+"ts": 1797924897
+},
+{
+"expr": [
+"min",
+[
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"p",
+"volu",
+8
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"sub",
+[
+"p",
+"accel",
+72
+],
+[
+"p",
+"volu",
+72
+]
+]
+]
+],
+[
+"p",
+"volchg",
+24
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 7,
+"top": 10,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.17, a costi di stress 0.05, probabilità 0.592 contro soglia 1.000 (tentativo n. 78); tolto il momentum Sharpe 0.21, probabilità 0.609",
+"sr": 2.6691985883799934,
+"sr_val": 1.3155343008814488,
+"sr_hold": 0.17332189057013475,
+"p_hold": 0.5919480669304482,
+"ts": 1797925110
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+168
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"min",
+[
+"p",
+"skew",
+24
+],
+[
+"p",
+"maxr",
+1440
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 20,
+"q": 0.2
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.71, a costi di stress 0.44, probabilità 0.813 contro soglia 1.000 (tentativo n. 79); tolto il momentum Sharpe -0.34, probabilità 0.315",
+"sr": 2.1212831369894207,
+"sr_val": 2.0655709069588375,
+"sr_hold": 0.7096294378980432,
+"p_hold": 0.8131289812560362,
+"ts": 1797929092
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"pos",
+720
+],
+[
+"p",
+"volu",
+24
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"min",
+[
+"p",
+"skew",
+168
+],
+[
+"p",
+"maxr",
+1440
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 0.49, a costi di stress 0.26, probabilità 0.745 contro soglia 1.000 (tentativo n. 80); tolto il momentum Sharpe -0.38, probabilità 0.305",
+"sr": 2.6561131998620695,
+"sr_val": 1.14175793078181,
+"sr_hold": 0.4894058631695843,
+"p_hold": 0.7447306895763972,
+"ts": 1797929350
+},
+{
+"expr": [
+"min",
+[
+"gate",
+"btc_trend",
+336,
+1,
+[
+"min",
+[
+"p",
+"volu",
+168
+],
+[
+"p",
+"pos",
+720
+]
+]
+],
+[
+"gate",
+"btc_trend",
+168,
+-1,
+[
+"min",
+[
+"p",
+"accel",
+72
+],
+[
+"p",
+"maxr",
+1440
+]
+]
+]
+],
+"cfg": {
+"mode": "xs",
+"step": 24,
+"hold": 3,
+"top": 10,
+"q": 0.1
+},
+"stage": "NO_HOLDOUT",
+"why": "2020-2021: Sharpe 1.11, a costi di stress 1.05, probabilità 0.931 contro soglia 1.000 (tentativo n. 81); tolto il momentum Sharpe 0.28, probabilità 0.649",
+"sr": 2.922570490023684,
+"sr_val": 0.7802109404036588,
+"sr_hold": 1.1103801675588238,
+"p_hold": 0.9309574066025711,
+"ts": 1797929560
+}
+]
+}
