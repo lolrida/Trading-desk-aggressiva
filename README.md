@@ -5,7 +5,7 @@ Un desk che cerca, prova e fa girare strategie su crypto, mercati di previsione,
 
 ## Partire
 
-Serve un server Linux con 4 CPU, 8 GB di RAM (il desk ne usa 1, con la ricerca continua circa 5), 20 GB di disco e [uv](https://docs.astral.sh/uv/).
+Serve una macchina Linux con 4 CPU, 8 GB di RAM (il desk ne usa 1, con la ricerca continua circa 5), 20 GB di disco e [uv](https://docs.astral.sh/uv/). Per metterlo su un server basta un comando: vedi [Sempre acceso](#sempre-acceso).
 
 ```bash
 git clone <questo repository> ~/trading-desk && cd ~/trading-desk
@@ -17,11 +17,7 @@ scripts/setup_envs.sh desk nautilus
 envs/desk/bin/python -m desk up
 ```
 
-Il desk parte senza nessuna chiave. Le prime posizioni arrivano dopo circa tre minuti, quelle del comitato di agenti dopo sei o sette: al primo avvio scarica la sua storia. La dashboard è su <http://127.0.0.1:8787> ed è visibile solo dalla macchina stessa. Da un altro computer:
-
-```bash
-ssh -L 8787:127.0.0.1:8787 utente@server
-```
+Il desk parte senza nessuna chiave. Le prime posizioni arrivano dopo circa tre minuti, quelle del comitato di agenti dopo sei o sette: al primo avvio scarica la sua storia. La dashboard è su <http://127.0.0.1:8787> ed è visibile solo dalla macchina stessa.
 
 La ricerca continua di strategie ha bisogno anche dei dati storici (circa 1 GB, 10 minuti):
 
@@ -38,7 +34,10 @@ scripts/bootstrap_data.sh
 | `status` | guadagno, posizioni e strategie in questo momento |
 | `kill --motivo "…"` | chiude tutte le posizioni, blocca il desk e dice se ci è riuscito |
 | `rearm --motivo "…"` | sblocca dopo un kill, solo a mano e con un motivo; poi `down` e `up`. Dopo una perdita di giornata si può dal giorno dopo |
+| `salute` | dice se fra i servizi che dovrebbero girare ne manca qualcuno |
 | `telefono` | dà il link e il codice QR per mettere l'app su un telefono |
+| `trasloco` | prepara il desk a spostarsi su un'altra macchina e dà il codice; con `--stato` dice a che punto è |
+| `arriva` | sulla macchina nuova: riceve il desk. Su un server lo fa già l'installazione |
 
 Il pulsante "Ferma tutto" della dashboard fa la stessa cosa di `kill`: se il comando non arriva, o nessun nodo lo conferma, la pagina lo dice. Anche creare il file `var/KILL` basta.
 
@@ -85,6 +84,51 @@ Su Android e sul computer apri il link e tocca *Collega*. Se il browser sa insta
 Per togliere il ponte da Supabase bastano le tre righe scritte in cima a `cloud/ponte.sql`.
 
 ## Sempre acceso
+
+Su un server il desk lavora giorno e notte, e si segue dal telefono. Serve una Ubuntu 24.04 appena creata, Intel, AMD o ARM, con almeno 2 processori, 4 GB di memoria e 20 GB liberi. Con 8 GB gira anche la ricerca di strategie; con meno resta spenta.
+
+1. Dove il desk gira adesso, prepara il trasloco. Il comando dà un codice:
+
+   ```bash
+   envs/desk/bin/python -m desk trasloco
+   ```
+2. Sul server lancia questo, e quando lo chiede incolla il codice. Senza codice nasce un desk nuovo:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/lolrida/Trading-desk-aggressiva/master/deploy/server.sh -o server.sh && sudo bash server.sh
+   ```
+
+Dopo pochi minuti il desk si ferma da una parte e riparte dall'altra, da solo: stesse posizioni, stessa storia, stessi telefoni collegati. Se il server non riesce a partire, continua dov'era. La copia passa dal ponte in cloud, cifrata con il codice: chi ce l'ha può prendersi il desk, quindi trattalo come una password. Serve il ponte dell'app, preparato come [qui sopra](#lapp-sul-telefono).
+
+Sul server i comandi si scrivono dopo `desk`: `desk status`, `desk kill --motivo "…"`, `desk down`, `desk up`. `desk log` mostra cosa succede, `desk aggiorna` controlla subito se c'è una versione nuova.
+
+| Se… | Il server |
+|---|---|
+| si riavvia, o un pezzo del desk si rompe | riparte da solo da dove era |
+| lo spegni tu, con `desk down` | resta spento, anche dopo un riavvio, finché non dai `desk up` |
+| unisci una modifica in `master` | la installa entro mezz'ora. Se il desk non resta acceso torna alla versione di prima e ti avvisa. I file di `deploy/` li rinnova solo se rilanci `server.sh` |
+| escono correzioni di sicurezza del sistema | le installa da solo, e se serve si riavvia alle 4:20 UTC |
+| sparisce | con lo stesso codice il desk riparte su un'altra macchina dall'ultima copia, che ha al massimo un quarto d'ora (l'archivio della ricerca, sei ore) |
+
+**Gratis su Oracle Cloud.** Oracle regala una macchina ARM con 2 processori e 12 GB di memoria, e al desk basta. Questo la crea con il desk dentro, senza mai superare quello che è gratuito. Spesso non c'è posto: riprova da solo finché non se ne libera uno. Prima serve una chiave API di Oracle in `~/.oci/config` (*User settings*, *API keys*, *Add API key*).
+
+```bash
+envs/desk/bin/python deploy/oracle.py crea
+```
+
+Il desk gira con un utente senza privilegi, che può scrivere solo in `/home/desk`, e non apre nessuna porta verso l'esterno. Per vedere la dashboard dal tuo computer:
+
+```bash
+ssh -L 8787:127.0.0.1:8787 utente@server
+```
+
+Per toglierlo:
+
+```bash
+sudo systemctl disable --now trading-desk trading-desk-aggiorna.timer; sudo userdel -r desk; sudo rm -rf /etc/trading-desk /usr/local/lib/trading-desk /usr/local/bin/desk /etc/systemd/system/trading-desk* /etc/apt/apt.conf.d/60trading-desk
+```
+
+Su un computer di casa con Linux, invece, basta un servizio del proprio utente:
 
 ```bash
 mkdir -p ~/.config/systemd/user && cp deploy/trading-desk.service ~/.config/systemd/user/

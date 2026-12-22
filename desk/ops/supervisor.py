@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
@@ -25,6 +26,7 @@ LOGS = VAR / "logs"
 PID = VAR / "state/supervisor.pid"
 STATE = VAR / "state/services.json"
 MAX_LOG = 20e6
+LATE = 40.0                                                  # secondi senza notizie di un nodo con posizioni aperte: il controllore al 45º blocca tutto (desk.monitor.watchdog.MUTE)
 DESK, NT = str(ROOT / "envs/desk/bin/python"), str(ROOT / "envs/nautilus/bin/python")
 CLOUD = ("DESK_CLOUD_URL", "DESK_CLOUD_KEY", "DESK_CLOUD_SECRET")
 CHECK, DELIVER = ([DESK, "-m", "desk.ops.move", x] for x in ("posto", "consegna"))
@@ -38,10 +40,12 @@ class Service:
     needs: tuple[str, ...] = ()                              # chiavi del file .env senza le quali non parte
     p: subprocess.Popen | None = None
     starts: int = 0
+    falls: int = 0                                           # quante volte di fila è caduto poco dopo la partenza
     t0: float = 0.0
     wait: float = 1.0
     next: float = 0.0
     log: object = field(default=None, repr=False)
+    refused: bool = False                                    # le chiavi ci sono, ma il broker non le accetta
 
     def rotate(self) -> None:
         """Un log non deve riempire il disco: si copia e si svuota sul posto, così il processo continua a scriverci."""
@@ -63,8 +67,9 @@ class Service:
         self.t0 = time.time()
 
     def missing(self) -> list[str]:
+        """Le chiavi che aspetta, o che ha ma non valgono."""
         e = dotenv(only=self.needs) if self.needs else {}
-        return [k for k in self.needs if k not in e]
+        return [k for k in self.needs if k not in e or self.refused]
 
 
 def factories(cores: int, gb: float) -> int:
@@ -124,12 +129,8 @@ def ask(cmd: list[str], most: float, until=lambda: False) -> int:
 def run(only: list[str] | None = None) -> int:
     LOGS.mkdir(parents=True, exist_ok=True)
     PID.parent.mkdir(parents=True, exist_ok=True)
-    if PID.exists():
-        try:
-            os.kill(int(PID.read_text()), 0)
-            sys.exit(f"il desk è già in funzione (pid {PID.read_text()}): fermalo prima con `python -m desk down`")
-        except (ProcessLookupError, ValueError):
-            pass
+    if pid := place.awake(PID):
+        sys.exit(f"il desk è già in funzione (pid {pid}): fermalo prima con `python -m desk down`")
     if (VAR / "state/place.json").exists() and not place.moved(VAR) and len(dotenv(only=CLOUD)) == 3 and ask(CHECK, 15) == place.MOVED:
         place.leave(VAR, "preso")                            # mentre questa macchina era spenta il desk è ripartito altrove
     if text := place.farewell(VAR):
@@ -160,6 +161,7 @@ def run(only: list[str] | None = None) -> int:
             for s in svc:
                 if s.p is None:
                     if now >= s.next:
+                        s.refused = False                    # passata l'ora, o cambiate le chiavi: si prova di nuovo
                         if s.missing():
                             s.next = now + 3600
                             continue
@@ -170,9 +172,9 @@ def run(only: list[str] | None = None) -> int:
                         left = s.p.returncode
                         break
                     up = now - s.t0
-                    s.wait = 1.0 if up > 300 else min(120.0, s.wait * 2)
+                    s.falls, s.wait = (0, 1.0) if up > 300 else (s.falls + 1, min(120.0, s.wait * 2))
                     if s.needs and s.p.returncode in (2, 3):  # chiavi rifiutate: insistere non serve
-                        s.wait = 3600.0
+                        s.wait, s.refused = 3600.0, True
                     s.next = now + s.wait
                     print(f"{time.strftime('%F %T')} {s.name} terminato con codice {s.p.returncode} dopo {up:.0f}s, riparte fra {s.wait:.0f}s", flush=True)
                     s.p = None
@@ -190,7 +192,7 @@ def run(only: list[str] | None = None) -> int:
                 continue
             tmp = STATE.with_suffix(".tmp")
             tmp.write_bytes(orjson.dumps({"ts": now, "pid": os.getpid(), "services": [
-                {"name": s.name, "pid": s.p.pid if s.p else None, "up": round(now - s.t0) if s.p else 0, "starts": s.starts, "missing": [] if s.p else s.missing()} for s in svc]}))
+                {"name": s.name, "pid": s.p.pid if s.p else None, "up": round(now - s.t0) if s.p else 0, "starts": s.starts, "falls": s.falls, "missing": [] if s.p else s.missing()} for s in svc]}))
             os.replace(tmp, STATE)
             time.sleep(1)
     finally:
@@ -200,19 +202,39 @@ def run(only: list[str] | None = None) -> int:
     return 0
 
 
+def health() -> tuple[int, list[str]]:
+    """Come sta il desk: 0 tutto in funzione da almeno un minuto, 10 sta partendo, 11 qualcosa continua a cadere o tace, 1 è spento. Chi aspetta una chiave non conta.
+    Lo chiede chi aggiorna un server: se la versione nuova non va, tornare indietro serve prima che il controllore, sentendo un nodo muto, fermi tutto."""
+    now = time.time()
+    try:
+        s = orjson.loads(STATE.read_bytes())
+    except (OSError, ValueError):
+        s = {"pid": 0, "ts": 0}
+    if s["pid"] != place.awake(PID) or now - s["ts"] > 30:   # appena dopo un riavvio il file è ancora quello del desk di prima, e diceva che andava tutto bene
+        return 1, ["il supervisore non è in funzione"]
+    on = [x for x in s["services"] if not x["missing"]]
+    bad = [f"{x['name']}: caduto {x['falls']} volte di fila" for x in on if x["up"] < 60 and x.get("falls", 0) > 2]      # una volta può essere la rete
+    if max((x["up"] for x in on), default=0) > LATE:
+        for f in sorted(STATE.parent.glob("status-*.json")):
+            x = orjson.loads(f.read_bytes())
+            if x["positions"] and now - x["wall"] > LATE:
+                bad.append(f"{x['name']}: tace da {now - x['wall']:.0f} secondi")
+    if bad:
+        return 11, bad
+    new = [f"{x['name']}: " + (f"acceso da {x['up']} secondi" if x["pid"] else "caduto, sta ripartendo") for x in on if x["up"] < 60]
+    return (10 if new else 0), new
+
+
 def down() -> bool:
     """Lo chiede una persona: il segno che lascia evita l'allarme «il desk non dà segni di vita»."""
-    try:
-        pid = int(PID.read_text())
-        os.kill(pid, 0)
-        OFF().touch()
-        os.kill(pid, signal.SIGTERM)
-    except (OSError, ValueError):
+    pid = place.awake(PID)
+    if pid is None:
         return False
+    OFF().touch()
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGTERM)
     for _ in range(300):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        if not place.is_desk(pid):
             return True
         time.sleep(0.1)
     return False

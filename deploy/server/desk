@@ -1,0 +1,11 @@
+#!/bin/sh
+# Il comando «desk» sul server: quello che altrove si scrive dopo «python -m desk» qui si scrive dopo «desk».
+# In più: desk log, desk aggiorna. Accendere passa dal servizio, che poi lo riaccende da solo dopo un errore o un riavvio.
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+case "${1:-}" in
+  up) rm -f /home/desk/trading-desk/var/state/off; exec systemctl start trading-desk ;;
+  log) exec journalctl -u trading-desk -n 50 -f ;;
+  aggiorna) systemctl start trading-desk-aggiorna; exec journalctl -t aggiorna _SYSTEMD_INVOCATION_ID="$(systemctl show -P InvocationID trading-desk-aggiorna)" -o cat --no-pager ;;
+esac
+cd /home/desk/trading-desk || exit 1
+exec runuser -u desk -- env HOME=/home/desk envs/desk/bin/python -m desk "$@"

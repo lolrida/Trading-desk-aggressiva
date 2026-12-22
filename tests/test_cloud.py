@@ -359,6 +359,7 @@ def test_the_new_machine_tells_how_it_is_going(c):
         c.rpc("say", MOVE, {"text": f"passo {k} " + "x" * 400})
     said = c.rpc("move", DESK, {"place": "vecchia"})["said"]
     assert len(said) == 60 and said[-1][1].startswith("passo 69 ") and len(said[-1][1]) == 300 and said[0][1].startswith("passo 10 ")
+    assert c.rpc("look", MOVE, {"place": "vecchia", "said": True})["said"] == said and c.rpc("look", MOVE, {"place": "vecchia"})["said"] is None       # si segue anche dalla macchina che il posto non ce l'ha più
 
 
 def test_the_copy_does_not_fill_the_project_next_door(c):

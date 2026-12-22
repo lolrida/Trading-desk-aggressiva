@@ -1,0 +1,38 @@
+# Il desk su un server: lo mette al suo posto deploy/server.sh. Per il computer di casa c'è deploy/trading-desk.service.
+[Unit]
+Description=Trading desk (solo paper)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+# lo ha spento una persona: resta spento anche se il server si riavvia, finché qualcuno non dà «desk up»
+ConditionPathExists=!/home/desk/trading-desk/var/state/off
+
+[Service]
+User=desk
+WorkingDirectory=/home/desk/trading-desk
+ExecStart=/home/desk/trading-desk/envs/desk/bin/python -m desk up
+# dopo un errore riparte da solo; se lo ferma una persona (desk down) resta fermo
+Restart=on-failure
+RestartSec=10
+# 4: il desk si è spostato su un'altra macchina
+SuccessExitStatus=4
+# il desk chiude da solo i nodi e salva lo stato: gli serve qualche secondo
+TimeoutStopSec=45
+KillMode=mixed
+# se la memoria finisce cade un processo solo, e il supervisore lo riaccende
+OOMPolicy=continue
+# può scrivere solo nella propria cartella, e non può diventare amministratore
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/home/desk
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

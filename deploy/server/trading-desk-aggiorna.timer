@@ -1,0 +1,10 @@
+[Unit]
+Description=Ogni mezz'ora guarda se c'è una versione nuova del trading desk
+
+[Timer]
+OnBootSec=15min
+OnUnitInactiveSec=30min
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

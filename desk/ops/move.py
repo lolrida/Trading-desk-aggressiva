@@ -317,7 +317,7 @@ async def arrive(m: Move, root: Path = ROOT, wait: float = 3600, replace: bool =
         with contextlib.suppress(aiohttp.ClientError, TimeoutError, OSError, Refused):
             await m.call("say", {"text": text})              # così chi segue il trasloco da fuori sa a che punto è
 
-    if running(var):
+    if place.awake(var / "state/supervisor.pid"):
         print("Qui il desk è già in funzione: prima va fermato, con python -m desk down")
         return 1
     try:
@@ -417,14 +417,6 @@ async def check(b: Bridge, root: Path = ROOT) -> int:
         return 1
 
 
-def running(var: Path) -> bool:
-    try:
-        os.kill(int((var / "state/supervisor.pid").read_text()), 0)
-        return True
-    except (OSError, ValueError):
-        return False
-
-
 # ---------------------------------------------------------------------- comandi
 GET = "curl -fsSL https://raw.githubusercontent.com/lolrida/Trading-desk-aggressiva/master/deploy/server.sh -o server.sh && sudo bash server.sh"
 
@@ -452,13 +444,16 @@ async def _command(b: Bridge, show: bool, cancel: bool) -> int:
         print("Annullato: il codice non vale più e la copia sul ponte non c'è più")
         return 0
     if show:
-        s = await call(b, "move", {"place": me})
-        if not s:
-            print("Nessun trasloco preparato: python -m desk trasloco")
-            return 1
         def day(t: float) -> str:
             return time.strftime("%d/%m alle %H:%M", time.gmtime(t)) + " UTC"
-        print(f"Il codice vale fino al {day(s['expires'])}. " + (f"Ultima copia: {day(s['at'])}, {s['bytes'] / 1e6:.0f} MB sul ponte." if s["at"] else "La copia non è ancora partita."))
+        if place.moved() and (m := known()):                 # il desk non è più qui, ma chi l'ha fatto partire vuole vedere come va a finire
+            s = await call(m, "look", {"place": me, "said": True})
+            print(f"Il desk {"risulta di questa macchina" if s["mine"] else "è in funzione sull'altra macchina"}: ultimo segno di vita {s['now'] - s['beat']:.0f} secondi fa. Ultima copia: {day(s['at'])}.")
+        elif s := await call(b, "move", {"place": me, "at": 0}):
+            print(f"Il codice vale fino al {day(s['expires'])}. " + (f"Ultima copia: {day(s['at'])}, {s['bytes'] / 1e6:.0f} MB sul ponte." if s["at"] else "La copia non è ancora partita."))
+        else:
+            print("Nessun trasloco preparato: python -m desk trasloco")
+            return 1
         for t, text in s["said"]:
             print(f"  {day(t)}  {text}")
         return 0
@@ -467,7 +462,7 @@ async def _command(b: Bridge, show: bool, cancel: bool) -> int:
     r = await copy(b, m)
     print(f"""Pronta: {r['files']} file, {r['bytes'] / 1e6:.0f} MB. Si rinnova da sola ogni quarto d'ora.
 
-Sulla macchina nuova, una Ubuntu 24.04 o Debian 12 vuota:
+Sulla macchina nuova, una Ubuntu 24.04 appena creata:
 
 {GET}
 

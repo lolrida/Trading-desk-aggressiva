@@ -1,0 +1,46 @@
+# Installa il desk da zero, come farebbe una persona, su due Ubuntu 24.04 vere: una Intel e una ARM. Passa se resta acceso.
+# Il server si aggiorna da solo da master: quello che non si installa qui non ci deve arrivare.
+name: server
+on:
+  push:
+    paths: [deploy/**, scripts/setup_envs.sh, envs/locks/**, pyproject.toml, desk/ops/**, .github/workflows/server.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  installa:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Installa
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/deploy/server.sh" -o server.sh
+          sudo DESK_RAMO="$GITHUB_REF_NAME" DESK_REPO="https://github.com/$GITHUB_REPOSITORY" bash server.sh </dev/null
+          for k in $(seq 90); do
+            if systemctl is-active -q trading-desk && sudo desk salute; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - name: Un nodo ucciso e un processo principale ucciso ripartono da soli
+        run: |
+          sudo pkill -9 -f desk.nt.node; sleep 20
+          sudo systemctl kill -s KILL --kill-whom=main trading-desk
+          sleep 85; systemctl is-active trading-desk; sudo desk salute; sudo desk status
+      - name: Spento da una persona resta spento
+        run: |
+          sudo desk down; sleep 25
+          if systemctl is-active trading-desk; then exit 1; fi
+          sudo desk up; sleep 5; systemctl is-active trading-desk
+      - name: Registro
+        if: always()
+        run: |
+          sudo journalctl -t installa -o cat --no-pager | tail -40
+          sudo journalctl -u trading-desk -o cat --no-pager | tail -60
+          free -m; df -h /

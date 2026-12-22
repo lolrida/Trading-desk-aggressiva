@@ -183,7 +183,8 @@ begin
   end if;
   select * into d from trading_desk.desk;
   return (select json_build_object('now', trading_desk.ts(t), 'beat', trading_desk.ts(d.beat), 'mine', coalesce(d.place = me, false), 'at', trading_desk.ts(at),
-    'list', case when trading_desk.ts(at) is distinct from (from_new.body->>'at')::numeric then list end) from trading_desk.move);
+    'said', case when (from_new.body->>'said')::boolean then said end,
+    'list', case when not coalesce((from_new.body->>'said')::boolean, false) and trading_desk.ts(at) is distinct from (from_new.body->>'at')::numeric then list end) from trading_desk.move);
 end $$;
 
 -- Quello che può chiedere il desk.

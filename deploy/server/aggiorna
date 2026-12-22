@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Porta sul server la versione del desk unita in master. Se non funziona rimette quella di prima e avvisa.
+# Gira da amministratore perché riavvia il servizio, ma ciò che sta nel repository lo esegue solo con l'utente del desk.
+set -Eeuo pipefail
+CONF="${CONF:-/etc/trading-desk}"
+. "$CONF/conf"
+cd "${DESK:-/home/desk/trading-desk}"
+io() { runuser -u desk -- env HOME=/home/desk "$@"; }
+desk() { io envs/desk/bin/python -m desk "$@"; }
+
+was=$(io git rev-parse HEAD)
+io git fetch -q origin master
+new=$(io git rev-parse FETCH_HEAD)
+if [ "$RAMO" != master ]; then                               # installato da un ramo: lo segue finché esiste, o finché non è finito in master
+  gone=0; io git ls-remote -q --exit-code origin "refs/heads/$RAMO" >/dev/null || gone=$?
+  if [ $gone != 2 ] && ! io git merge-base --is-ancestor "$was" "$new"; then
+    io git fetch -q origin "$RAMO"
+    new=$(io git rev-parse FETCH_HEAD)
+  else
+    RAMO=master
+  fi
+fi
+[ "$new" != "$was" ] || { echo "è già l'ultima versione (${was:0:7})"; exit 0; }
+[ "$new" != "$(cat "$CONF/scartata" 2>/dev/null)" ] || { echo "la versione ${new:0:7} non ha funzionato: aspetto la prossima"; exit 0; }
+
+metti() { # metti <versione>: il codice, e le librerie se sono cambiate. Il desk acceso continua con quello che ha in memoria
+  local uguali=""
+  io git diff --quiet HEAD "$1" -- pyproject.toml envs/locks scripts/setup_envs.sh && uguali=1
+  io git checkout -qf --detach "$1" && { [ -n "$uguali" ] || io scripts/setup_envs.sh desk nautilus; }
+}
+# Come sta il desk: 0 tutto in funzione da un minuto, 10 sta partendo, 11 qualcosa continua a cadere. Altro vuol dire che non risponde: nei primi istanti
+# è normale, dopo no. Un guasto va visto subito, perché dopo un minuto di silenzio di un nodo scatta il kill-switch, e per ripartire serve una persona.
+sano() {
+  local k c
+  for ((k = 1; k <= 60; k++)); do
+    c=0; desk salute >/dev/null 2>&1 || c=$?
+    case $c in 0) return 0 ;; 10) ;; 11) return 1 ;; *) [ $k -lt 6 ] || return 1 ;; esac
+    sleep 3
+  done
+  return 1
+}
+
+prima=""                                                      # se non andava già, la versione nuova può essere la cura: non si torna indietro
+if systemctl is-active -q trading-desk && sano; then prima=1; fi
+echo "aggiorno da ${was:0:7} a ${new:0:7}"
+if ! metti "$new"; then
+  echo "non sono riuscito a installarla: resto a ${was:0:7} e riprovo più tardi"
+  metti "$was"
+  exit 1
+fi
+systemctl try-restart trading-desk
+if [ -n "$prima" ] && ! sano; then
+  echo "con la versione ${new:0:7} il desk non resta acceso: torno a ${was:0:7}"
+  desk salute || true
+  echo "$new" >"$CONF/scartata"
+  systemctl stop trading-desk
+  metti "$was" || true
+  systemctl start trading-desk
+  desk avvisa "La versione ${new:0:7} non funziona su questo server: sono tornato a quella di prima." --titolo "Aggiornamento annullato" || true
+  exit 1
+fi
+sed -i "s|^RAMO=.*|RAMO=$RAMO|" "$CONF/conf"
+echo "fatto"

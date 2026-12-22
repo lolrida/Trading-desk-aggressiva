@@ -37,6 +37,23 @@ def write(f: Path, x: dict, new: bool = False) -> None:
         os.replace(t, f)
 
 
+def is_desk(pid: int) -> bool:
+    """Se quel processo è un desk acceso. Il numero da solo non basta: dopo un blackout può essere già di un altro programma."""
+    try:
+        return b"\0desk\0up" in Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return False
+
+
+def awake(f: Path) -> int | None:
+    """Il processo principale del desk che ha scritto il proprio numero in questo file, se è ancora acceso."""
+    try:
+        pid = int(f.read_text())
+    except (OSError, ValueError):
+        return None
+    return pid if pid != os.getpid() and is_desk(pid) else None
+
+
 def here(var: Path = VAR) -> str:
     f = var / "state/place.json"
     if read(f) is None:

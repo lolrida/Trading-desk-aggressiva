@@ -15,6 +15,7 @@ from desk.monitor import alerts, phone, push
 from desk.ops import move, place, supervisor
 from tests import cloud
 from tests.cloud import Cloud
+from tests.test_ops import switched_on
 
 needs_pg = pytest.mark.skipif(cloud.BIN is None, reason="serve PostgreSQL per provare il ponte (apt install postgresql)")
 
@@ -362,8 +363,10 @@ def test_a_desk_with_its_own_story_is_not_overwritten(w, capsys):
             w.later(5)
             assert await move.arrive(w.m, w.new, replace=True) == 0
             assert (w.new / "var/move/prima/var/state/desk-hl.json").read_bytes() == b"un altro desk"
-            (w.new / "var/state/supervisor.pid").write_text(str(os.getpid()))
-            assert await move.arrive(w.m, w.new, replace=True) == 1 and "in funzione" in capsys.readouterr().out
+            with switched_on() as p:
+                (w.new / "var/state/supervisor.pid").write_text(str(p.pid))
+                assert await move.arrive(w.m, w.new, replace=True) == 1 and "in funzione" in capsys.readouterr().out
+                p.kill()
     go(f)
 
 
@@ -528,6 +531,12 @@ def test_commands_to_move(w, monkeypatch, capsys):
             assert await asyncio.to_thread(move.receive, False) == 0 and (w.new / ".env").exists()
             await w.beat(w.new)
             assert await move._command(phone.bridge(w.new / ".env"), True, False) == 0 and "pronto a ripartire" in capsys.readouterr().out       # i passi si vedono da qualunque parte
+            on(w.old)
+            place.leave(w.old / "var", "consegnato")
+            assert await ask(True, False) == 0                                                       # anche da quella di prima, a passaggio fatto
+            out = capsys.readouterr().out
+            assert "pronto a ripartire" in out and "in funzione sull'altra macchina" in out
+            on(w.new)
             assert await move._command(phone.bridge(w.new / ".env"), False, True) == 0
             assert await move.arrive(w.m, w.old, replace=True) == 1 and "non vale" in capsys.readouterr().out
     go(f)
