@@ -95,7 +95,7 @@ begin
     return json_build_object('ok', true);
   elsif op = 'forget' then
     delete from trading_desk.phone where id::text = body->>'id';
-    update trading_desk.desk set rev = rev + 1;
+    update trading_desk.desk set rev = rev + 1 where one;
     return json_build_object('ok', true);
   elsif op = 'phones' then
     return (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'sub', sub, 'prefs', prefs, 'seen', trading_desk.ts(seen)) order by born), '[]') from trading_desk.phone);
@@ -109,7 +109,7 @@ begin
   end if;
   if body ? 'gone' then                                    -- il servizio delle notifiche dice che quell'indirizzo non esiste più
     update trading_desk.phone set sub = null where sub->>'endpoint' in (select jsonb_array_elements_text(body->'gone'));
-    if found then update trading_desk.desk set rev = rev + 1; end if;
+    if found then update trading_desk.desk set rev = rev + 1 where one; end if;
   end if;
   if body ? 'taken' then
     update trading_desk.command set taken = t where taken is null and id::text in (select jsonb_array_elements_text(body->'taken'));
@@ -118,17 +118,17 @@ begin
 
   select * into was from trading_desk.desk;
   if body ? 'wills' then
-    delete from trading_desk.will;
+    delete from trading_desk.will where true;              -- dalle API Supabase vuole sempre un «where»
     insert into trading_desk.will (phone, url, headers, body, expires)
       select p.id, w->>'url', w->'headers', decode(w->>'body', 'base64'), to_timestamp((w->>'expires')::float8)
       from jsonb_array_elements(body->'wills') w join trading_desk.phone p on p.id::text = w->>'phone'
       where trading_desk.push_host(w->>'url');
   elsif was.told is not null then
-    update trading_desk.will set tries = 0, done = false;
+    update trading_desk.will set tries = 0, done = false where true;
   end if;
   if was.beat is null or was.beat < t - interval '10 seconds' or was.told is not null or was.bye <> off
      or was.push is distinct from coalesce(body->>'push', was.push) then
-    update trading_desk.desk d set beat = t, told = null, bye = off, push = coalesce(body->>'push', d.push);
+    update trading_desk.desk d set beat = t, told = null, bye = off, push = coalesce(body->>'push', d.push) where d.one;
   end if;
 
   select rev into r from trading_desk.desk;
@@ -153,7 +153,7 @@ begin
       perform trading_desk.fail(400, 'servizio di notifiche non ammesso');
     end if;
     update trading_desk.phone x set sub = case when body ? 'sub' then nullif(body->'sub', 'null') else x.sub end, prefs = coalesce(body->'prefs', x.prefs) where x.id = p.id;
-    update trading_desk.desk set rev = rev + 1;
+    update trading_desk.desk set rev = rev + 1 where one;
   elsif op in ('stop', 'test') then                        -- una richiesta ancora in viaggio basta: ripeterla non aggiunge niente
     insert into trading_desk.command (kind, phone, name)
       select op, p.id, p.name where not exists (select from trading_desk.command where kind = op and taken is null and (op = 'stop' or phone = p.id));
@@ -161,7 +161,7 @@ begin
     delete from trading_desk.command where kind = 'stop' and taken is null;
   elsif op = 'forget' then
     delete from trading_desk.phone where id::text = coalesce(body->>'id', p.id::text);
-    update trading_desk.desk set rev = rev + 1;
+    update trading_desk.desk set rev = rev + 1 where one;
     return json_build_object('ok', true);
   elsif op not in ('view', 'pair') then
     perform trading_desk.fail(400, 'richiesta sconosciuta');
@@ -192,7 +192,7 @@ begin
   if not found then perform trading_desk.fail(410, 'codice già usato o scaduto'); end if;
   if (select count(*) from trading_desk.phone) >= 10 then perform trading_desk.fail(409, 'ci sono già dieci dispositivi'); end if;
   insert into trading_desk.phone (hash, name) values (h, coalesce(nullif(left(body->>'name', 40), ''), 'Dispositivo')) returning * into p;
-  update trading_desk.desk set rev = rev + 1;
+  update trading_desk.desk set rev = rev + 1 where one;
   v := trading_desk.from_phone(p, 'pair', body);
   update trading_desk.phone set box = b where id = p.id;
   return json_build_object('box', b, 'view', v);
@@ -237,7 +237,7 @@ begin
     update trading_desk.will set tries = tries + 1, done = s between 200 and 299 or s in (400, 401, 403, 404, 410) where phone = w.phone;
     if s in (404, 410) then
       update trading_desk.phone set sub = null where id = w.phone and sub->>'endpoint' = w.url;
-      update trading_desk.desk set rev = rev + 1;
+      update trading_desk.desk set rev = rev + 1 where one;
     end if;
     n := n + (s between 200 and 299)::integer;
   end loop;

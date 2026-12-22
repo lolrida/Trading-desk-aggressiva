@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import re
 
 import pytest
 
@@ -48,6 +49,13 @@ def refused(status, f, *a):
     with pytest.raises(Refused) as e:
         f(*a)
     assert e.value.status == status, e.value
+
+
+def test_every_update_and_delete_says_which_rows():
+    """Dalle sue API Supabase rifiuta gli update e i delete senza «where». Il PostgreSQL di queste prove no, quindi si guarda il testo."""
+    sql = re.sub(r"--.*", "", cloud.SQL.read_text())
+    bare = [x for x in re.findall(r"\b(?:update\s+[\w.]+(?:\s+\w+)?\s+set|delete\s+from)\b[^;]*", sql) if not re.search(r"\bwhere\b", x)]
+    assert not bare
 
 
 # ---------------------------------------------------------------------- chi può fare cosa
