@@ -40,7 +40,7 @@ def position(instrument: str, qty: float, mark: float, strategy: str = "momentum
 def status() -> dict:
     now = time.time()
     return {"name": "hyperliquid", "mode": "paper", "wall": now + 3600, "started": now - 7200, "equity": 74_996.16, "capital": 75_000.0, "day_pnl": -3.84, "peak": 75_357.7, "kill": None,
-            "exposure": {"gross": 42_581.0, "heat": 1_308.0}, "strategies": [strategy("momentum", -76.89), strategy("sciame", 65.47, disabled="perdita del giorno"), strategy("carry", 0.0, fills=0, net_bps=None)],
+            "exposure": {"gross": 42_581.0, "heat": 1_308.0}, "strategies": [strategy("momentum", -1_176.89), strategy("sciame", 65.47, disabled="perdita del giorno"), strategy("carry", 0.0, fills=0, net_bps=None)],
             "positions": [position("BTC-USD-PERP.HYPERLIQUID", -0.05, 78_000.0), position("xyz:NVDA-USD-PERP.HYPERLIQUID", 10.0, 190.0, "sciame"), position(EVIL + ":YES.POLYMARKET", 100.0, 0.27)],
             "orders": 5, "counts": {"orders": 9, "fills": 4, "rejects": 0, "quotes": 1200, "trades": 300}, "errors": 0, "latency_ms": 340, "feed": 0.1, "denials": {"STALE_QUOTE": 6}, "journal": []}
 

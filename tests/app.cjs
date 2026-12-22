@@ -96,7 +96,9 @@ const prove = {
     assert.deepEqual(q.errori, []);
   },
   async schermate(b) {                                    // ogni pagina e ogni foglio, chiaro e scuro: nessun errore, niente fuori dallo schermo
-    const p = await collegato(b), apri = {
+    const p = await collegato(b);
+    await p.evaluate(() => { const x = new CSSStyleSheet(); x.replaceSync("html{font-size:17px}"); document.adoptedStyleSheets = [x] });      // la misura del testo sull'iPhone
+    const apri = {
       oggi: [["tabella", /Capitale nel tempo/], ["limite:Leva lorda", /Leva lorda/], ["nodo:hyperliquid", /Hyperliquid/], ["processi", /Processi/], ["avvisi", /Avvisi/], ["stop", /Ferma tutto/]],
       strategie: [["strategia:momentum", /Momentum/], ["fabbrica", /Fabbrica/], ["agenti", /Agenti/], ["idee", /Idee provate/], ["premi", /Premi/]], posizioni: [], registro: []};
     for (const colorScheme of ["light", "dark"]) {
@@ -106,6 +108,11 @@ const prove = {
         await vedi(p, `.tabs [data-a=${nome}][aria-current]`);
         const [w, c] = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         assert.ok(w <= c, `${nome} è larga ${w} su uno schermo di ${c}`);
+        if (nome === "strategie") {
+          const x = await p.evaluate(() => [...document.querySelectorAll(".spark")].map(e => Math.round(e.getBoundingClientRect().x)));
+          assert.ok(x.length > 1 && new Set(x).size === 1, "le mini-curve stanno in colonna, qualunque sia la cifra accanto: " + x);
+          assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".cols .main > b")].filter(e => e.scrollWidth > e.clientWidth).map(e => e.innerText)), [], "nomi tagliati");
+        }
         for (const [a, re] of fogli) {
           await p.evaluate(x => { const n = document.createElement("i"); n.dataset.do = "sheet"; n.dataset.a = x; document.body.append(n); n.click(); n.remove() }, a);
           await vedi(p, "#sheet[open] #sheet-title", re);
