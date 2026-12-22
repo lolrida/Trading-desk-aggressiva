@@ -3,10 +3,14 @@
     envs/desk/bin/python deploy/oracle.py crea <codice        # il codice di «python -m desk trasloco». Senza, nasce un desk nuovo
     envs/desk/bin/python deploy/oracle.py stato               # com'è la macchina e cosa ha scritto accendendosi
     envs/desk/bin/python deploy/oracle.py togli --si          # cancella la macchina e la sua rete
+    ... --credito                                             # la stessa cosa, con una macchina di ripiego
 
 Legge ~/.oci/config, come lo mostra Oracle quando si aggiunge una chiave API al proprio utente.
 Resta in quello che Oracle regala: 2 processori ARM, 12 GB di memoria e 200 GB di disco, contando tutto ciò che c'è già nel conto.
 La macchina non accetta collegamenti da fuori, salvo SSH se si dà una chiave con --ssh.
+
+Il ripiego, --credito, è una macchina Intel o AMD pagata dai 300 dollari di prova che Oracle dà per 30 giorni: di quelle c'è quasi sempre posto.
+Alla fine della prova Oracle la cancella. Quando si libera quella gratuita, «crea» con lo stesso codice ci sposta il desk. Su un conto a pagamento il ripiego si rifiuta.
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from email.utils import formatdate
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -28,10 +33,21 @@ from urllib.parse import urlencode, urlsplit
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
-NAME = "trading-desk"
-SHAPE, CPU, GB, DISK = "VM.Standard.A1.Flex", 2, 12, 100
+
+
+@dataclass(frozen=True)
+class Kind:
+    name: str
+    shapes: tuple[str, ...]                                                          # i modelli che vanno bene, dal preferito
+    disk: int
+
+
+NAME, ARM = "trading-desk", "VM.Standard.A1.Flex"
+CPU, GB = 2, 12
+GIFT = Kind(NAME, (ARM,), 100)
+TRIAL = Kind(NAME + "-credito", ("VM.Standard.E5.Flex", "VM.Standard.E4.Flex", "VM.Standard3.Flex"), 50)
 FREE = {"processori": 2, "GB di memoria": 12, "GB di disco": 200}                    # docs.oracle.com, «Always Free Resources»
-HOSTS = {"iaas": "https://iaas.{}.oraclecloud.com", "identity": "https://identity.{}.oci.oraclecloud.com"}
+HOSTS = {"iaas": "https://iaas.{}.oraclecloud.com/20160918", "identity": "https://identity.{}.oci.oraclecloud.com/20160918", "account": "https://osp-oci-integ.osp.{}.oci.oraclecloud.com/20191001"}
 GONE = ("TERMINATING", "TERMINATED", "DELETING", "DELETED")
 END = ("TERMINATED", "DELETED", "FAILED", "STOPPED")                                 # da qui non si muove più da solo
 FIRST = """#!/bin/bash
@@ -72,7 +88,7 @@ class Oracle:
 
     def ask(self, method: str, path: str, body: dict | None = None, host: str = "iaas", **query) -> tuple[bytes, str]:
         """Una richiesta firmata. Ridà la risposta e, se è un elenco che continua, il segno della pagina dopo."""
-        url = HOSTS[host].format(self.region) + f"/20160918/{path}" + (f"?{urlencode(query)}" if query else "")
+        url = HOSTS[host].format(self.region) + f"/{path}" + (f"?{urlencode(query)}" if query else "")
         u, raw = urlsplit(url), None if body is None else json.dumps(body).encode()
         h = {"date": formatdate(usegmt=True), "(request-target)": f"{method.lower()} {u.path}" + (f"?{u.query}" if u.query else ""), "host": u.netloc}
         if raw is not None:
@@ -111,9 +127,9 @@ class Oracle:
             if not page:
                 return out
 
-    def mine(self, path: str, **k) -> dict | None:
+    def mine(self, path: str, name: str = NAME, **k) -> dict | None:
         """Quello che ha fatto questo script e c'è ancora."""
-        return next((x for x in self.all(path, compartmentId=self.tenancy, displayName=NAME, **k) if x["lifecycleState"] not in GONE), None)
+        return next((x for x in self.all(path, compartmentId=self.tenancy, displayName=name, **k) if x["lifecycleState"] not in GONE), None)
 
     def until(self, path: str, want: str) -> dict:
         """Aspetta che arrivi a quello stato, o che non ci possa più arrivare."""
@@ -137,13 +153,20 @@ def room(o: Oracle) -> None:
     used = dict.fromkeys(FREE, 0.0)
     for c in [o.tenancy] + [c["id"] for c in o.all("compartments", host="identity", compartmentId=o.tenancy, compartmentIdInSubtree="true") if c["lifecycleState"] == "ACTIVE"]:
         for i in o.all("instances", compartmentId=c):
-            if i["shape"] == SHAPE and i["lifecycleState"] not in GONE:
+            if i["shape"] == ARM and i["lifecycleState"] not in GONE:
                 used["processori"] += i["shapeConfig"]["ocpus"]
                 used["GB di memoria"] += i["shapeConfig"]["memoryInGBs"]
         used["GB di disco"] += sum(v["sizeInGBs"] for kind in ("bootVolumes", "volumes") for v in o.all(kind, compartmentId=c) if v["lifecycleState"] not in GONE)
-    for (what, free), new in zip(FREE.items(), (CPU, GB, DISK), strict=True):
+    for (what, free), new in zip(FREE.items(), (CPU, GB, GIFT.disk), strict=True):
         if used[what] + new > free:
             raise Stop(f"Nel conto ci sono già {used[what]:.0f} {what} in uso: con altri {new} si supererebbero i {free} gratuiti")
+
+
+def trial(o: Oracle) -> None:
+    """Il credito di prova non tocca la carta finché il conto non diventa a pagamento. Se lo è già, questa macchina si pagherebbe."""
+    plans = o.call("GET", "subscriptions", host="account", ospHomeRegion=o.region, compartmentId=o.tenancy)["items"]
+    if not plans or any(p["planType"] != "FREE_TIER" or p.get("upgradeState") not in (None, "PROMO") for p in plans):
+        raise Stop("Questo conto Oracle è a pagamento, o lo sta diventando: con --credito la macchina si pagherebbe davvero. Senza --credito resta gratuita")
 
 
 def network(o: Oracle, ssh: str) -> str:
@@ -166,27 +189,29 @@ def show(o: Oracle, x: dict) -> dict:
     return x
 
 
-def create(o: Oracle, code: str, branch: str, ssh: str = "") -> dict:
+def create(o: Oracle, code: str, branch: str, ssh: str = "", kind: Kind = GIFT) -> dict:
     home = next(r["regionName"] for r in o.all(f"tenancies/{o.tenancy}/regionSubscriptions", host="identity") if r["isHomeRegion"])
     if home != o.region:
         raise Stop(f"La macchina gratuita esiste solo nella regione principale del conto, che è {home}. Nella configurazione c'è {o.region}")
-    if x := o.mine("instances"):
+    if x := o.mine("instances", kind.name):
         if o.until(f"instances/{x['id']}", "RUNNING")["lifecycleState"] != "RUNNING":
             raise Stop("La macchina c'è già, ma è spenta: si riaccende dal pannello di Oracle, Compute, Instances, Start")
         say("La macchina c'è già, ed è accesa")
         return show(o, x)
-    room(o)
+    room(o) if kind is GIFT else trial(o)
     places = [a["name"] for a in o.all("availabilityDomains", host="identity", compartmentId=o.tenancy)]
-    image = max(o.all("images", compartmentId=o.tenancy, operatingSystem="Canonical Ubuntu", operatingSystemVersion="24.04", shape=SHAPE), key=lambda i: i["timeCreated"])
+    ubuntu = {s: o.all("images", compartmentId=o.tenancy, operatingSystem="Canonical Ubuntu", operatingSystemVersion="24.04", shape=s) for s in kind.shapes}
+    image = {s: max(x, key=lambda i: i["timeCreated"]) for s, x in ubuntu.items() if x}
     meta = {"user_data": base64.b64encode(FIRST.format(code=code, branch=branch).encode()).decode()} | ({"ssh_authorized_keys": ssh} if ssh else {})
-    body = {"compartmentId": o.tenancy, "displayName": NAME, "shape": SHAPE, "shapeConfig": {"ocpus": CPU, "memoryInGBs": GB},
-            "sourceDetails": {"sourceType": "image", "imageId": image["id"], "bootVolumeSizeInGBs": DISK},
+    body = {"compartmentId": o.tenancy, "displayName": kind.name, "shapeConfig": {"ocpus": CPU, "memoryInGBs": GB},
             "createVnicDetails": {"subnetId": network(o, ssh), "assignPublicIp": True}, "metadata": meta, "instanceOptions": {"areLegacyImdsEndpointsDisabled": True}}
-    say(f"Chiedo una macchina {SHAPE} con {CPU} processori, {GB} GB di memoria, {DISK} GB di disco e {image['displayName']}")
-    k, wait, told = 0, 60, 0.0
-    while True:
+    say(f"Chiedo una macchina {' o '.join(image)} con {CPU} processori, {GB} GB di memoria e {kind.disk} GB di disco" + (", pagata dal credito di prova" if kind is TRIAL else ""))
+    turns, k, wait, told, no = [(s, p) for s in image for p in places], 0, 60, 0.0, "non c'è un'immagine di Ubuntu 24.04"
+    while turns:
+        shape, place = turns[k % len(turns)]
         try:
-            x = o.until("instances/" + json.loads(o.ask("POST", "instances", body | {"availabilityDomain": places[k % len(places)]})[0])["id"], "RUNNING")
+            x = o.until("instances/" + json.loads(o.ask("POST", "instances", body | {
+                "availabilityDomain": place, "shape": shape, "sourceDetails": {"sourceType": "image", "imageId": image[shape]["id"], "bootVolumeSizeInGBs": kind.disk}})[0])["id"], "RUNNING")
             if x["lifecycleState"] == "RUNNING":
                 return show(o, x)
             why = "la macchina è morta appena nata"
@@ -195,12 +220,13 @@ def create(o: Oracle, code: str, branch: str, ssh: str = "") -> dict:
                 wait = min(600, wait * 2)
                 time.sleep(wait)
                 continue
-            if e.status < 500:
-                raise Stop(f"Oracle rifiuta: {e}") from None
+            if e.status < 500:                                                       # quel modello questo conto non lo può avere: aspettare non serve
+                turns, no = [t for t in turns if t[0] != shape], str(e)
+                continue
             why = e.text
         except OSError as e:                                                         # la richiesta può essere arrivata lo stesso
             why = f"la rete ha inciampato ({e})"
-            if x := o.mine("instances"):
+            if x := o.mine("instances", kind.name):
                 return show(o, o.until(f"instances/{x['id']}", "RUNNING"))
         k += 1
         if time.time() - told > 3600:
@@ -208,6 +234,7 @@ def create(o: Oracle, code: str, branch: str, ssh: str = "") -> dict:
             say(f"Ancora niente ({why}). Tentativi fatti: {k}. Riprovo da solo, ogni minuto o due")
         wait = max(60, wait - 15)
         time.sleep(wait)
+    raise Stop(f"Oracle rifiuta: {no}")
 
 
 def console(o: Oracle, x: dict) -> str:
@@ -219,10 +246,12 @@ def console(o: Oracle, x: dict) -> str:
     return raw.decode(errors="replace")
 
 
-def remove(o: Oracle) -> None:
-    if x := o.mine("instances"):
+def remove(o: Oracle, kind: Kind = GIFT) -> None:
+    if x := o.mine("instances", kind.name):
         o.call("DELETE", f"instances/{x['id']}", preserveBootVolume="false")
         o.until(f"instances/{x['id']}", "TERMINATED")
+    if any(o.mine("instances", k.name) for k in (GIFT, TRIAL)):                      # la rete è una sola, e serve ancora all'altra
+        return
     if vcn := o.mine("vcns"):
         o.call("PUT", f"routeTables/{vcn['defaultRouteTableId']}", {"routeRules": []})
         for kind in ("subnets", "internetGateways"):
@@ -238,24 +267,26 @@ def main() -> int:
     ap.add_argument("--config", type=Path, default=Path("~/.oci/config").expanduser())
     ap.add_argument("--ramo", default="master")
     ap.add_argument("--ssh", type=Path, help="chiave pubblica con cui entrare: apre la porta 22")
+    ap.add_argument("--credito", action="store_true", help="la macchina di ripiego, pagata dal credito di prova")
     ap.add_argument("--si", action="store_true", help="con «togli»: cancella davvero")
     a = ap.parse_args()
+    kind = TRIAL if a.credito else GIFT
     try:
         o = Oracle(a.config)
         if a.cosa == "crea":
             code = (getpass.getpass("Codice del trasloco (non si vede; vuoto per un desk nuovo): ") if sys.stdin.isatty() else sys.stdin.read()).strip()
             if not re.fullmatch(r"[\w~.-]*", code) or not re.fullmatch(r"[\w./-]+", a.ramo):
                 raise Stop("Il codice o il ramo hanno caratteri che non possono avere")
-            x = create(o, code, a.ramo, a.ssh.read_text().strip() if a.ssh else "")
+            x = create(o, code, a.ramo, a.ssh.read_text().strip() if a.ssh else "", kind)
             say(f"La macchina è accesa: {x.get('publicIp')}. Il desk ci arriva in pochi minuti: python -m desk trasloco --stato")
         elif a.cosa == "stato":
-            if (x := o.mine("instances")) is None:
+            if (x := o.mine("instances", kind.name)) is None:
                 raise Stop("La macchina non c'è")
             say(f"{show(o, x)['lifecycleState']}, {x.get('publicIp')}")
             print("\n".join(console(o, x).splitlines()[-40:]))
         elif a.si:
-            remove(o)
-            say("Cancellata, con la sua rete")
+            remove(o, kind)
+            say("Cancellata")
         else:
             raise Stop("Cancella la macchina e il suo disco. Se è quello che vuoi, aggiungi --si")
     except (Stop, No, OSError) as e:

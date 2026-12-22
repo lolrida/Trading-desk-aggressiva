@@ -116,6 +116,8 @@ Sul server i comandi si scrivono dopo `desk`: `desk status`, `desk kill --motivo
 envs/desk/bin/python deploy/oracle.py crea
 ```
 
+Per non aspettare aggiungi `--credito`: è una macchina Intel o AMD pagata dai 300 dollari di prova che Oracle dà per 30 giorni. La carta non viene toccata, e se il conto è a pagamento il comando si rifiuta. Alla fine della prova Oracle la cancella: prima di allora rilancia `crea` con lo stesso codice, e quando si libera la macchina gratuita il desk ci si sposta.
+
 Il desk gira con un utente senza privilegi, che può scrivere solo in `/home/desk`, e non apre nessuna porta verso l'esterno. Per vedere la dashboard dal tuo computer:
 
 ```bash

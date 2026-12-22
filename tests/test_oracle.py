@@ -33,6 +33,7 @@ class Far:
         self.answers: list[tuple] = []                       # cosa rispondere ai prossimi tentativi di creare la macchina
         self.fate: list[str] = []                            # come vanno a finire le macchine create: RUNNING se non detto
         self.home, self.n, self.bad = "eu-frankfurt-1", 0, []
+        self.plan, self.refuse = {"planType": "FREE_TIER", "upgradeState": "PROMO"}, {}      # il tipo di conto; i modelli di macchina che non può avere
 
     def add(self, kind, **x):
         self.n += 1
@@ -57,14 +58,17 @@ class Far:
         KEY.public_key().verify(base64.b64decode(a["signature"]), text.encode(), padding.PKCS1v15(), hashes.SHA256())
 
     def do(self, method, path, q, b):
-        p = path.removeprefix("/20160918/").split("/")
+        p = path.split("/")[2:]
         kinds = {"instances": "INSTANCE", "vcns": "VCN", "internetGateways": "GATEWAY", "subnets": "SUBNET", "images": "IMAGE", "compartments": "COMPARTMENT", "bootVolumes": "BOOT", "volumes": "VOLUME", "vnicAttachments": "ATTACH"}
         if p[0] == "tenancies":
             return [{"regionName": "eu-milan-1", "isHomeRegion": False}, {"regionName": self.home, "isHomeRegion": True}]
+        if p[0] == "subscriptions":
+            assert path == "/20191001/subscriptions" and q == {"ospHomeRegion": "eu-frankfurt-1", "compartmentId": "ocid1.tenancy.oc1..casa"}
+            return {"items": [self.plan]}
         if p[0] == "availabilityDomains":
             return [{"name": f"xx:EU-FRANKFURT-1-AD-{k}"} for k in (1, 2, 3)]
         if p[0] == "instances" and method == "POST":
-            no = self.answers.pop(0) if self.answers else None
+            no = self.refuse.get(b["shape"]) or (self.answers.pop(0) if self.answers else None)
             if no:
                 return no
             x = self.add("INSTANCE", **b, region=self.home) | {"lifecycleState": "PROVISIONING"}
@@ -76,8 +80,8 @@ class Far:
         if len(p) == 1 and method == "GET":
             f = {k: v for k, v in q.items() if k in ("vcnId", "displayName", "instanceId", "compartmentId", "availabilityDomain")}
             if p[0] == "images":
-                f = {}
-                assert q["operatingSystem"] == "Canonical Ubuntu" and q["operatingSystemVersion"] == "24.04" and q["shape"] == oracle.SHAPE
+                f = {"arm": q["shape"] == "VM.Standard.A1.Flex"}
+                assert q["operatingSystem"] == "Canonical Ubuntu" and q["operatingSystemVersion"] == "24.04"
             return self.all(kinds[p[0]], **f)
         if len(p) == 1:
             x = self.add(kinds[p[0]], **b)
@@ -111,7 +115,7 @@ def far(tmp_path, monkeypatch):
             except Exception as e:
                 f.bad.append(f"{self.command} {self.path}: {e!r}")
                 r = (401, "NotAuthenticated", "no")
-            f.calls.append((self.command, u.path.removeprefix("/20160918/"), b))
+            f.calls.append((self.command, "/".join(u.path.split("/")[2:]), b))
             code = 200
             if isinstance(r, tuple):
                 code, r = r[0], {"code": r[1], "message": r[2]}
@@ -128,7 +132,7 @@ def far(tmp_path, monkeypatch):
     threading.Thread(target=s.serve_forever, daemon=True).start()
     for k in ("HTTP_PROXY", "http_proxy"):
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setattr(oracle, "HOSTS", {"iaas": f"http://127.0.0.1:{s.server_port}", "identity": f"http://127.0.0.1:{s.server_port}"})
+    monkeypatch.setattr(oracle, "HOSTS", {k: f"http://127.0.0.1:{s.server_port}/" + v.rsplit("/", 1)[1] for k, v in oracle.HOSTS.items()})
     f.naps = []
     monkeypatch.setattr(oracle.time, "sleep", lambda t: f.naps.append(t))
     (tmp_path / "k.pem").write_bytes(KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
@@ -136,7 +140,8 @@ def far(tmp_path, monkeypatch):
     (tmp_path / "config").write_text(f"[DEFAULT]\nuser={u}\nfingerprint={p}\ntenancy={t}\nregion=eu-frankfurt-1\nkey_file={tmp_path / 'k.pem'} # TODO\n")
     f.conf = tmp_path / "config"
     for n in ("Canonical-Ubuntu-24.04-aarch64-2026.10.01-0", "Canonical-Ubuntu-24.04-aarch64-2026.11.30-0"):
-        f.add("IMAGE", displayName=n)
+        f.add("IMAGE", displayName=n, arm=True)
+    f.add("IMAGE", displayName="Canonical-Ubuntu-24.04-2026.11.30-0", arm=False)
     f.o = oracle.Oracle(f.conf)
     yield f
     s.shutdown()
@@ -186,7 +191,7 @@ def test_running_it_again_does_not_make_two(far):
 
 
 def test_a_machine_that_is_switched_off_is_said(far):
-    far.add("INSTANCE", compartmentId=far.o.tenancy, displayName="trading-desk", shape=oracle.SHAPE, lifecycleState="STOPPED")
+    far.add("INSTANCE", compartmentId=far.o.tenancy, displayName="trading-desk", shape=oracle.ARM, lifecycleState="STOPPED")
     with pytest.raises(oracle.Stop, match="spenta"):
         oracle.create(far.o, CODE, "master")
     assert not tries(far)
@@ -202,8 +207,8 @@ def test_a_machine_that_dies_at_birth_is_made_again(far):
 def test_it_never_goes_beyond_what_is_free(far, there):
     c = far.add("COMPARTMENT", compartmentId="ocid1.tenancy.oc1..casa", lifecycleState="ACTIVE")["id"]        # anche in un'altra cartella dello stesso conto
     if there == "cpu":
-        far.add("INSTANCE", compartmentId=c, shape=oracle.SHAPE, shapeConfig={"ocpus": 1, "memoryInGBs": 6}, lifecycleState="RUNNING", displayName="altro")
-        far.add("INSTANCE", compartmentId=c, shape=oracle.SHAPE, shapeConfig={"ocpus": 2, "memoryInGBs": 12}, lifecycleState="TERMINATED", displayName="cancellata")
+        far.add("INSTANCE", compartmentId=c, shape=oracle.ARM, shapeConfig={"ocpus": 1, "memoryInGBs": 6}, lifecycleState="RUNNING", displayName="altro")
+        far.add("INSTANCE", compartmentId=c, shape=oracle.ARM, shapeConfig={"ocpus": 2, "memoryInGBs": 12}, lifecycleState="TERMINATED", displayName="cancellata")
     else:
         far.add("VOLUME", compartmentId=c, sizeInGBs=60)
         far.add("BOOT", compartmentId=c, sizeInGBs=50)
@@ -235,3 +240,39 @@ def test_removing_takes_only_its_own_things(far):
     assert [i["displayName"] for i in far.all("INSTANCE") if i["lifecycleState"] != "TERMINATED"] == ["di altri"]
     assert [v for v in far.all("VCN") if v["lifecycleState"] != "TERMINATED"] == [other]
     assert all(x["lifecycleState"] == "TERMINATED" for k in ("SUBNET", "GATEWAY") for x in far.all(k))
+
+
+def test_the_trial_credit_keeps_the_desk_up_while_waiting(far, capsys):
+    """Finché non si libera la macchina gratuita ne basta una pagata dal credito di prova. Poi il desk si sposta, e quella si toglie."""
+    far.refuse = {oracle.TRIAL.shapes[0]: (400, "LimitExceeded", "standard-e5-core-count")}
+    far.answers = [FULL, None]
+    x = oracle.create(far.o, CODE, "master", kind=oracle.TRIAL)
+    assert x["shape"] == oracle.TRIAL.shapes[1] and x["publicIp"] == "192.0.2.7" and tries(far) == ["1", "1", "2"]
+    assert x["displayName"] == "trading-desk-credito" and x["sourceDetails"]["bootVolumeSizeInGBs"] == 50
+    assert x["sourceDetails"]["imageId"] == far.all("IMAGE", arm=False)[0]["id"]
+    assert oracle.create(far.o, CODE, "master", kind=oracle.TRIAL)["id"] == x["id"]
+
+    far.answers = [FULL, None]
+    free = oracle.create(far.o, CODE, "master")
+    assert free["shape"] == "VM.Standard.A1.Flex" and len(far.all("VCN")) == len(far.all("SUBNET")) == 1
+    oracle.remove(far.o, oracle.TRIAL)
+    assert [i["displayName"] for i in far.all("INSTANCE") if i["lifecycleState"] == "RUNNING"] == ["trading-desk"]
+    assert far.all("VCN")[0]["lifecycleState"] == "AVAILABLE"                                 # la rete serve ancora a quella gratuita
+    oracle.remove(far.o)
+    assert far.all("VCN")[0]["lifecycleState"] == "TERMINATED"
+
+
+@pytest.mark.parametrize("plan", [{"planType": "PAYG", "upgradeState": "UPGRADED"}, {"planType": "FREE_TIER", "upgradeState": "SUBMITTED"}])
+def test_a_paying_account_never_spends_by_mistake(far, plan):
+    far.plan = plan
+    with pytest.raises(oracle.Stop, match="a pagamento"):
+        oracle.create(far.o, CODE, "master", kind=oracle.TRIAL)
+    assert not tries(far) and not far.all("VCN")
+    assert oracle.create(far.o, CODE, "master")["shape"] == "VM.Standard.A1.Flex"               # quella gratuita resta gratuita
+
+
+def test_when_the_trial_is_over_it_says_so(far):
+    far.refuse = {s: (400, "LimitExceeded", f"{s} non incluso") for s in oracle.TRIAL.shapes}
+    with pytest.raises(oracle.Stop, match="non incluso"):
+        oracle.create(far.o, CODE, "master", kind=oracle.TRIAL)
+    assert len(tries(far)) == len(oracle.TRIAL.shapes)
