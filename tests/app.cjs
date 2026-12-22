@@ -103,6 +103,8 @@ const prove = {
     assert.equal(await buoni(invito), "3");
     // iOS può riaprirla con la memoria vuota: la seconda copia del collegamento la riporta dentro senza invito
     const io = await gettone(r);
+    await r.evaluate(() => caches.delete("collegamento"));      // chi si è collegato prima che la copia esistesse se la ritrova alla prima apertura
+    await r.reload(); await vedi(r, ".hero h1[aria-label]");
     await r.evaluate(() => localStorage.clear());
     await r.goto(invito);
     await vedi(r, ".hero h1[aria-label]");
