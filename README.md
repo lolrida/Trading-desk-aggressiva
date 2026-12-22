@@ -48,7 +48,7 @@ Capitale, limiti, posizioni, strategie, avvisi e ogni decisione con il suo motiv
 
 - **L'app** è una pagina che si installa dalla schermata Home. Sono i file di `app/`, senza dati dentro, pubblicati su GitHub Pages.
 - **I dati** passano da un piccolo ponte su Supabase, sempre acceso (`cloud/ponte.sql`). Il desk li cifra prima di mandarli: chi gestisce il server non li può leggere, la chiave ce l'hanno solo il desk e i dispositivi collegati.
-- **Le notifiche** arrivano da Apple, Google o Mozilla, firmate dal desk. Ogni dispositivo sceglie quali ricevere: blocchi ed errori, strategie fermate, operazioni, rapporto della notte, avvii e spegnimenti.
+- **Le notifiche** arrivano da Apple, Google o Mozilla, firmate dal desk. Ogni dispositivo sceglie quali ricevere: blocchi ed errori, desk irraggiungibile, strategie, operazioni, rapporto della notte.
 - **Se il desk tace** per più di tre minuti, l'avviso lo manda il ponte da solo, anche se la macchina del desk è morta.
 
 ### Prepararla, una volta sola
