@@ -50,10 +50,16 @@ class Alerts:
             return
         self.sent = {k: t for k, t in self.sent.items() if now - t < 3600}
         self.sent[text] = now
-        LOG.parent.mkdir(parents=True, exist_ok=True)
-        with LOG.open("a") as f:
-            f.write(f"{time.strftime('%F %T', time.gmtime())}Z [{level}] {text}\n")
+        self._log(f"[{level}] {text}")
         threading.Thread(target=self._deliver, args=(f"[{level}] {text}"[:1900],), daemon=True).start()
+
+    def _log(self, line: str) -> None:
+        try:
+            LOG.parent.mkdir(parents=True, exist_ok=True)
+            with LOG.open("a") as f:
+                f.write(f"{time.strftime('%F %T', time.gmtime())}Z {line}\n")
+        except OSError:                                   # a disco pieno l'avviso deve partire lo stesso
+            pass
 
     def _deliver(self, text: str) -> None:
         jobs = []
@@ -69,8 +75,7 @@ class Alerts:
                 except (urllib.error.URLError, OSError, ValueError) as e:
                     # mai scrivere l'URL: contiene il token
                     if k == 2:
-                        with LOG.open("a") as f:
-                            f.write(f"{time.strftime('%F %T', time.gmtime())}Z [ERRORE] consegna fallita: {type(e).__name__} {getattr(e, 'code', '')}\n")
+                        self._log(f"[ERRORE] consegna fallita: {type(e).__name__} {getattr(e, 'code', '')}")
                     time.sleep(2 ** k)
 
     def updates(self, offset: int) -> list[dict]:
