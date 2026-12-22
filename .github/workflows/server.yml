@@ -30,9 +30,11 @@ jobs:
           exit 1
       - name: Un nodo ucciso e un processo principale ucciso ripartono da soli
         run: |
-          sudo pkill -9 -f desk.nt.node; sleep 20
+          sudo pkill -9 -f 'desk[.]nt[.]node'                   # con le quadre non trova sé stesso
+          sleep 20
           sudo systemctl kill -s KILL --kill-whom=main trading-desk
           sleep 85; systemctl is-active trading-desk; sudo desk salute; sudo desk status
+          sudo desk status | grep -q "kill-switch armato, non scattato"
       - name: Spento da una persona resta spento
         run: |
           sudo desk down; sleep 25
@@ -44,3 +46,10 @@ jobs:
           sudo journalctl -t installa -o cat --no-pager | tail -40
           sudo journalctl -u trading-desk -o cat --no-pager | tail -60
           free -m; df -h /
+      - name: Perché non è passata
+        if: failure()                                         # così si legge accanto alla prova, senza aprire il registro
+        run: |
+          righe() { cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}'; }
+          echo "::error title=Stato::$(sudo desk salute 2>&1 | tail -12 | righe)"
+          echo "::error title=Installazione::$(sudo journalctl -t installa -o cat -n 15 --no-pager 2>&1 | righe)"
+          echo "::error title=Desk::$(sudo journalctl -u trading-desk -o cat -n 15 --no-pager 2>&1 | righe)"
