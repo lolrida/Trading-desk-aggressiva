@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
+import hashlib
 import json
 import os
+import re
 import sqlite3
 import time
+import traceback
 from collections import deque
 from pathlib import Path
 
@@ -46,6 +50,20 @@ def read(p: Path):
         return orjson.loads(p.read_bytes())
     except (OSError, orjson.JSONDecodeError):
         return None
+
+
+def asked() -> float | None:
+    """Quando è stato chiesto il blocco, se qualcuno l'ha chiesto."""
+    try:
+        return (VAR / "KILL").stat().st_mtime
+    except OSError:
+        return None
+
+
+def csp(html: bytes) -> str:
+    """La pagina può eseguire solo il proprio script, riconosciuto dall'impronta: uno infilato da fuori non parte."""
+    h = " ".join(f"'sha256-{base64.b64encode(hashlib.sha256(x).digest()).decode()}'" for x in re.findall(rb"<script>(.*?)</script>", html, re.S))
+    return "default-src 'none'; connect-src 'self'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src " + (h or "'none'")
 
 
 def merged(ns: list[dict]) -> list[dict]:
@@ -96,6 +114,7 @@ class Monitor:
         self.al = Alerts()
         self.h: deque = deque(maxlen=60_000)             # (ts, equity, capitale, {strategia: P&L})
         self.pos: dict[Path, int] = {}
+        self.off = 0                                     # primo messaggio Telegram ancora da leggere
         self.factory: dict = {}
         if HIST.exists():
             for line in HIST.read_bytes().splitlines()[-60_000:]:
@@ -119,7 +138,7 @@ class Monitor:
             sv = orjson.loads((STATE / "services.json").read_bytes())
         except (OSError, orjson.JSONDecodeError):
             sv = None
-        return {"ts": now, "equity": E, "capital": C, "day_pnl": day, "kill": kill,
+        return {"ts": now, "equity": E, "capital": C, "day_pnl": day, "kill": kill, "asked": asked(),
                 "limits": limits(ns),
                 "nodes": [{"name": n["name"], "mode": n["mode"], "age": now - n["wall"], "equity": n["equity"], "errors": n["errors"], "latency_ms": n["latency_ms"], "blind": blind(n),
                            "orders": n["orders"], "counts": n["counts"], "started": n["started"], "denials": n["denials"]} for n in ns],
@@ -127,6 +146,16 @@ class Monitor:
                 "positions": sorted((dict(p, node=n["name"]) for n in ns for p in n["positions"]), key=lambda p: -abs(p["notional"])),
                 "rewards": next((n["rewards"] for n in ns if n.get("rewards")), None), "journal": j, "services": sv, "factory": self.factory, "channels": self.al.channels,
                 "swarm": read(STATE / "swarm.json"), "ideas": read(ROOT / "config/ricerca.json")}
+
+    async def keep(self, name: str, task) -> None:
+        """Un compito che inciampa riparte: altrimenti gli avvisi, o il comando /kill da Telegram, resterebbero fermi in silenzio fino al riavvio."""
+        while True:
+            try:
+                await task()
+            except Exception as e:                       # mai il testo dell'errore: può contenere il token
+                at = traceback.extract_tb(e.__traceback__)[-1]
+                self.al.send(f"dashboard, compito «{name}»: {type(e).__name__} in {Path(at.filename).name}:{at.lineno}, riparte da solo", "ERRORE", dedup=3600)
+            await asyncio.sleep(5)
 
     async def sample(self) -> None:
         while True:
@@ -162,7 +191,7 @@ class Monitor:
     async def tail(self) -> None:
         """Segue i journal e manda gli eventi importanti. All'avvio parte dalla fine: niente vecchie notizie."""
         for f in (VAR / "journal").glob("*.jsonl"):
-            self.pos[f] = f.stat().st_size
+            self.pos.setdefault(f, f.stat().st_size)
         while True:
             for f in sorted((VAR / "journal").glob("*.jsonl")):
                 try:
@@ -178,9 +207,12 @@ class Monitor:
                     self.pos[f] = a + cut
                     for line in chunk[:cut].splitlines():
                         if any(k.encode() in line[:120] for k in LOUD):
-                            e = orjson.loads(line)
-                            if e["kind"] in LOUD:
-                                self.al.send(f"{e.get('strategy') or f.stem.split('-')[0]}: {e['reason']}" + (f" ({e['old']} → {e['new']})" if e["kind"] == "allocator" else ""), LOUD[e["kind"]], dedup=600)
+                            try:
+                                e = orjson.loads(line)
+                                if e["kind"] in LOUD:
+                                    self.al.send(f"{e.get('strategy') or f.stem.split('-')[0]}: {e['reason']}" + (f" ({e['old']} → {e['new']})" if e["kind"] == "allocator" else ""), LOUD[e["kind"]], dedup=600)
+                            except (ValueError, KeyError):         # una riga troncata non deve zittire le altre
+                                continue
             await asyncio.sleep(3)
 
     def brief(self) -> str:
@@ -196,7 +228,7 @@ class Monitor:
     async def telegram(self) -> None:
         def shift() -> int:
             return time.gmtime(time.time() - 300).tm_yday        # il giorno cambia alle 00:05, a conti chiusi
-        off, day = 0, shift()
+        day = shift()
         while True:
             if shift() != day:
                 day = shift()
@@ -206,15 +238,18 @@ class Monitor:
                 await asyncio.sleep(30)
                 continue
             try:
-                for u in await asyncio.to_thread(self.al.updates, off):
-                    off = u["update_id"] + 1
+                for u in await asyncio.to_thread(self.al.updates, self.off):
+                    self.off = u["update_id"] + 1
                     m = u.get("message") or {}
                     if str((m.get("chat") or {}).get("id")) != str(self.al.chat):
                         continue                          # solo la chat autorizzata
                     cmd = (m.get("text") or "").strip().lower().split("@")[0]
                     if cmd in ("/kill", "/stop"):
-                        (VAR / "KILL").write_text("comando ricevuto da Telegram")
-                        self.al.send("Kill-switch richiesto: chiudo tutto.", "KILL", dedup=0)
+                        try:
+                            (VAR / "KILL").write_text("comando ricevuto da Telegram")
+                            self.al.send("Kill-switch richiesto: chiudo tutto.", "KILL", dedup=0)
+                        except OSError as e:
+                            self.al.send(f"NON sono riuscito a chiedere il blocco ({type(e).__name__}). Fermalo dal terminale: python -m desk kill", "ERRORE", dedup=0)
                     elif cmd in ("/status", "/stato", "/start"):
                         self.al.send(self.brief(), dedup=0)
             except Exception as e:                        # la rete può mancare: il desk non dipende da qui
@@ -231,19 +266,22 @@ def app(port: int) -> web.Application:
         if req.host not in hosts:                         # difesa dal DNS rebinding
             raise web.HTTPForbidden(text="host non ammesso")
         r = await handler(req)
-        r.headers["Cache-Control"] = "no-store"
-        r.headers["X-Frame-Options"] = "DENY"
-        r.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+        r.headers.update({"Cache-Control": "no-store", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
+        r.headers.setdefault("Content-Security-Policy", csp(b""))
         return r
 
     async def page(_):
-        return web.Response(body=PAGE.read_bytes(), content_type="text/html", charset="utf-8")
+        b = PAGE.read_bytes()
+        return web.Response(body=b, content_type="text/html", charset="utf-8", headers={"Content-Security-Policy": csp(b)})
 
     async def state(_):
         return web.Response(body=orjson.dumps(m.state(), default=str), content_type="application/json")
 
     async def history(req):
-        hrs = min(24 * 30.0, max(0.1, float(req.query.get("h", 24))))
+        try:
+            hrs = min(24 * 30.0, max(0.1, float(req.query.get("h", 24))))
+        except ValueError:
+            raise web.HTTPBadRequest(text="h deve essere un numero di ore") from None
         t = time.time() - hrs * 3600
         r = [x for x in m.h if x[0] >= t]
         k = max(1, len(r) // 700)
@@ -259,7 +297,7 @@ def app(port: int) -> web.Application:
     a.add_routes([web.get("/", page), web.get("/api/state", state), web.get("/api/history", history), web.post("/api/kill", kill)])
 
     async def bg(_):
-        ts = [asyncio.create_task(x) for x in (m.sample(), m.watch_factory(), m.tail(), m.telegram())]
+        ts = [asyncio.create_task(m.keep(n, f)) for n, f in (("storico", m.sample), ("fabbrica", m.watch_factory), ("avvisi", m.tail), ("telegram", m.telegram))]
         yield
         for t in ts:
             t.cancel()

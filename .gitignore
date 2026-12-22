@@ -11,6 +11,9 @@
 !.env.example
 *.pem
 *.key
+# impostazioni personali di Claude Code e file del browser di prova
+.claude/settings.local.json
+.playwright-cli/
 # python
 __pycache__/
 *.pyc

@@ -331,11 +331,141 @@ def test_dashboard_can_only_stop_and_only_from_itself(tmp_path, monkeypatch):
             r = await c.get("/", headers=good)
             assert r.status == 200 and "Trading desk" in await r.text()
             assert (await c.get("/", headers={"Host": "cattivo.example"})).status == 403
-            assert (await c.get("/api/state", headers=good)).status == 200       # senza nodi non si rompe
+            csp = r.headers["Content-Security-Policy"]
+            assert "script-src 'sha256-" in csp and "unsafe-inline" not in csp.split("script-src")[1] and "frame-ancestors 'none'" in csp
+            r = await c.get("/api/state", headers=good)                              # senza nodi non si rompe
+            assert r.status == 200 and (await r.json())["asked"] is None and r.headers["X-Content-Type-Options"] == "nosniff"
+            assert [(await c.get(f"/api/history?h={h}", headers=good)).status for h in ("24", "1e9", "abc")] == [200, 200, 400]
             assert (await c.post("/api/kill", headers=good)).status == 403 and not (tmp_path / "KILL").exists()
             assert (await c.post("/api/kill", headers=good | {"X-Desk": "kill"})).status == 200 and (tmp_path / "KILL").exists()
+            assert time.time() - (await (await c.get("/api/state", headers=good)).json())["asked"] < 60      # chiesto, ma nessun nodo l'ha visto: la pagina lo deve dire
             assert (await c.post("/api/rearm", headers=good | {"X-Desk": "kill"})).status in (404, 405)
     asyncio.run(go())
+
+
+class Quiet:
+    """Avvisi finti: tengono da parte quello che sarebbe partito e restituiscono i messaggi di `inbox`."""
+    channels, chat = ["telegram"], "7"
+
+    def __init__(self):
+        self.sent, self.inbox = [], []
+
+    def send(self, text, level="INFO", **k):
+        self.sent.append((level, text))
+
+    def updates(self, off):
+        return [u for u in self.inbox if u["update_id"] >= off]
+
+
+@pytest.fixture
+def mon(tmp_path, monkeypatch):
+    """Il cuore della dashboard su una cartella vuota, con le attese accorciate a un centesimo di secondo."""
+    for k, v in {"VAR": tmp_path, "STATE": tmp_path / "state", "HIST": tmp_path / "state/h.jsonl", "Alerts": Quiet}.items():
+        monkeypatch.setattr(server, k, v)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "journal").mkdir()
+    real = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda d, *a: real(min(d, 0.01), *a))
+    return server.Monitor()
+
+
+async def until(ok, tries=300):
+    for _ in range(tries):
+        if ok():
+            return True
+        await asyncio.sleep(0.01)
+    return False
+
+
+def test_a_background_task_that_stumbles_starts_again(mon):
+    """Altrimenti gli avvisi, o il comando /kill da Telegram, resterebbero fermi fino al riavvio senza che nessuno lo sappia."""
+    runs = []
+
+    async def stumbles():
+        runs.append(1)
+        if len(runs) < 3:
+            raise OSError("https://api.telegram.org/bot123:SEGRETO")
+        await asyncio.Event().wait()
+
+    async def go():
+        t = asyncio.create_task(mon.keep("prova", stumbles))
+        assert await until(lambda: len(runs) == 3) and not t.done()
+        t.cancel()
+    asyncio.run(go())
+    level, text = mon.al.sent[0]
+    assert level == "ERRORE" and "«prova»: OSError in test_ops.py" in text and "SEGRETO" not in str(mon.al.sent)
+
+
+def test_a_broken_journal_line_does_not_silence_the_alerts(mon, tmp_path):
+    f = tmp_path / "journal/hl-1.jsonl"
+    f.write_text('{"kind":"KILL","reason":"vecchio"}\n')
+
+    async def go():
+        t = asyncio.create_task(mon.tail())
+        await asyncio.sleep(0.01)
+        with f.open("a") as h:
+            h.write('{"kind":"KILL","reas\n{"kind":"KILL"}\n{"kind":"KILL","reason":"perdita di giornata"}\n')      # troncata, senza motivo, buona
+        assert await until(lambda: mon.al.sent or t.done()) and not t.done()
+        t.cancel()
+    asyncio.run(go())
+    assert mon.al.sent == [("KILL", "hl: perdita di giornata")]
+
+
+def test_telegram_obeys_only_its_owner_and_never_twice(mon, tmp_path):
+    msg = lambda i, chat, text: {"update_id": i, "message": {"chat": {"id": chat}, "text": text}}
+    mon.al.inbox = [msg(1, 666, "/kill")]
+
+    async def go():
+        t = asyncio.create_task(mon.telegram())
+        assert await until(lambda: mon.off == 2)
+        assert not (tmp_path / "KILL").exists() and mon.al.sent == []                         # un'altra chat: né blocco né risposta
+        mon.al.inbox.append(msg(2, 7, "/kill@desk_bot"))
+        assert await until(lambda: (tmp_path / "KILL").exists() and mon.al.sent)
+        t.cancel()
+        (tmp_path / "KILL").unlink()
+        t = asyncio.create_task(mon.telegram())                                               # riparte dopo un errore: il comando già eseguito non si ripete
+        await asyncio.sleep(0.01)
+        await asyncio.sleep(0.01)
+        assert not (tmp_path / "KILL").exists()
+        (tmp_path / "KILL").mkdir()                                                           # scrivere non riesce: chi ha chiesto il blocco lo deve sapere
+        mon.al.sent.clear()
+        mon.al.inbox.append(msg(3, 7, "/stop"))
+        assert await until(lambda: mon.al.sent)
+        t.cancel()
+    asyncio.run(go())
+    assert mon.al.sent[0][0] == "ERRORE" and "NON" in mon.al.sent[0][1]
+
+
+def test_a_failed_daily_report_does_not_take_the_kill_command_away(mon, tmp_path, monkeypatch):
+    """Il rapporto delle 00:05 parte dallo stesso compito che ascolta Telegram: se fallisce, /kill deve restare."""
+    real, later = time.time, [0]
+    monkeypatch.setattr(time, "time", lambda: real() + later[0])
+    monkeypatch.setattr(server, "daily", lambda *a: 1 / 0)
+
+    async def go():
+        t = asyncio.create_task(mon.keep("telegram", mon.telegram))
+        await asyncio.sleep(0.01)
+        later[0] = 86400
+        assert await until(lambda: mon.al.sent)
+        mon.al.inbox.append({"update_id": 1, "message": {"chat": {"id": 7}, "text": "/kill"}})
+        assert await until((tmp_path / "KILL").exists)
+        t.cancel()
+    asyncio.run(go())
+    assert "compito «telegram»: ZeroDivisionError" in mon.al.sent[0][1]
+
+
+def test_alerts_leave_even_when_the_log_cannot_be_written(tmp_path, monkeypatch):
+    """A disco pieno gli avvisi servono più che mai."""
+    got = []
+    monkeypatch.setattr(alerts, "LOG", tmp_path)                                              # una cartella: aprirla in scrittura fallisce
+    monkeypatch.setattr(alerts, "load_env", lambda: None)
+    monkeypatch.setattr(alerts.Alerts, "_deliver", lambda self, text: got.append(text))
+    alerts.Alerts().send("disco pieno", "KILL")
+    for _ in range(100):
+        if got:
+            break
+        time.sleep(0.01)
+    assert got == ["[KILL] disco pieno"]
 
 
 def test_node_restarts_even_if_the_exchange_refuses_the_fee_table(tmp_path):

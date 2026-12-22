@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trading desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 12l4-5 3 3 5-7' fill='none' stroke='%23257de0' stroke-width='2'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light;--plane:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--goodink:#006c10;--critink:#b3261e;--track:#cce3fd;--fill:#257de0}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--plane:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--goodink:#4fd163;--critink:#ff8a80;--track:#0f4a96;--fill:#84b9f3}}
@@ -20,7 +21,9 @@ h2{font-size:14px;margin:0;font-weight:600}
 button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--grid);border-radius:8px;padding:6px 12px;cursor:pointer}
 button:hover{border-color:var(--ink2)}button:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
-#kill{border-color:var(--crit);color:var(--critink);font-weight:600}
+#kill{border-color:var(--crit);color:var(--critink);font-weight:600}button:disabled{opacity:.6;cursor:default}
+#msg{border:2px solid var(--crit)}#msg p{margin:0 0 6px}#msg p:last-child{margin:0}#msg code{display:block;overflow-wrap:anywhere;font-size:13px;user-select:all}
+.old section{opacity:.5}
 .card{background:var(--card);border:1px solid var(--grid);border-radius:12px;padding:16px;min-width:0}
 .top{display:grid;grid-template-columns:minmax(260px,1.1fr) 2fr;gap:16px}
 .hero{font-size:48px;line-height:1.1;font-weight:650;letter-spacing:-.02em;margin:4px 0}
@@ -59,6 +62,7 @@ input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(
 <body>
 <main>
 <header><h1>Trading desk</h1><span class="chip" id="mode"></span><span class="chip" id="ks"></span><span id="nodes" style="display:contents"></span><span class="sp"></span><button id="kill">Ferma tutto</button></header>
+<div class="card" id="msg" role="alert" hidden></div>
 <section class="top">
  <div class="card"><div class="lab">Equity totale</div><div class="hero" id="eq">…</div><div id="delta"></div><div class="lab" id="since" style="margin-top:4px"></div></div>
  <div class="card meters" id="meters"></div>
@@ -95,15 +99,17 @@ const pct=(x,d=2)=>num(100*x,d)+"%";
 const hh=t=>new Date(t*1000).toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const chip=(n,cls,txt)=>{n.replaceChildren(el("i","dot "+cls),document.createTextNode(txt))};
-let hours=6,hist=[],table=false,S=null;
+const CMD='cd ~/trading-desk && envs/desk/bin/python -m desk kill --motivo "dal terminale"';
+let hours=6,hist=[],table=false,S=null,busy=false;
+let cut="",lost="",sent=0,shown="";                    // perché la pagina non si aggiorna, perché il blocco non è confermato, quando è partito, cosa c'è scritto
 function rows(t,head,body){const h=el("thead"),r=el("tr");head.forEach(([x,n])=>r.append(el("th",n?"n":"",x)));h.append(r);const b=el("tbody");body.forEach(cs=>{const r=el("tr");cs.forEach(c=>r.append(c instanceof Node?c:el("td",c&&c.n?"n "+(c.k||""):(c&&c.k)||"",c&&c.t!==undefined?c.t:c)));b.append(r)});t.replaceChildren(h,b)}
 const N=(t,k)=>({t,n:1,k}), P=(x,d=2)=>N(usd(x,d,true),x>0?"up":x<0?"dn":"");
 function state(s){S=s;
  chip($("mode"),"",s.nodes.every(n=>n.mode=="paper")?"Paper: nessun denaro reale":"LIVE");
- s.kill?chip($("ks"),"cr","Kill-switch scattato: "+s.kill.detail):chip($("ks"),"ok","Kill-switch armato");
+ s.kill?chip($("ks"),"cr","Kill-switch scattato: "+s.kill.detail):s.asked?chip($("ks"),"wa","Kill-switch richiesto"):chip($("ks"),"ok","Kill-switch armato");
  $("nodes").replaceChildren(...s.nodes.map(n=>{const c=el("span","chip"),bad=n.age>15;chip(c,bad?"cr":n.blind||n.errors?"wa":"ok",`${n.name[0].toUpperCase()+n.name.slice(1)}: ${bad?"fermo da "+num(n.age)+" s":n.blind?"nessun prezzo da "+num(n.blind/60)+" min":"in funzione"}`);c.title=`ordini ${n.counts.orders}, eseguiti ${n.counts.fills}, rifiuti ${n.counts.rejects}, errori ${n.errors}, ritardo dati ${n.latency_ms} ms`;return c}),...((s.services||{}).services||[]).filter(x=>(x.missing||[]).length).map(x=>{const c=el("span","chip");chip(c,"",x.name[0].toUpperCase()+x.name.slice(1)+": aspetta le chiavi");c.title="Nel file .env: "+x.missing.join(", ");return c}));
  $("eq").textContent=usd(s.equity,2);
- const d0=s.equity-s.day_pnl,d=el("span",s.day_pnl>=0?"up":"dn",`${s.day_pnl>=0?"▲":"▼"} ${usd(s.day_pnl,2,true)} (${pct(s.day_pnl/d0)})`);
+ const d0=s.equity-s.day_pnl,d=el("span",s.day_pnl>=0?"up":"dn",`${s.day_pnl>=0?"▲":"▼"} ${usd(s.day_pnl,2,true)} (${pct(s.day_pnl/(d0||1))})`);
  $("delta").replaceChildren(d,document.createTextNode(" oggi"));
  $("since").textContent=`Da inizio ${usd(s.equity-s.capital,2,true)} su ${usd(s.capital,0)} di capitale simulato`;
  $("meters").replaceChildren(...s.limits.map(([l,v,m,u])=>{const r=Math.min(1,v/m),x=el("div","meter"),f=u=="%"?pct(v):num(v,2)+"x",M=u=="%"?num(100*m)+"%":num(m)+"x";x.append(el("div","lab",l),el("b","",f),el("span","mut"," di "+M+" massimo"));const b=el("div","bar"),i=el("i");i.style.width=100*r+"%";if(r>.75)i.style.background="var(--crit)";else if(r>.5)i.style.background="var(--warn)";b.append(i);b.setAttribute("role","img");b.setAttribute("aria-label",`${l}: ${f} su ${M}`);x.append(b);return x}),el("div","lab note","Ogni mercato ha i suoi limiti: qui si vede quello più vicino a scattare."));
@@ -147,9 +153,26 @@ function chart(){const box=$("plot"),names=ORDER.filter(n=>hist.some(x=>x[3][n])
 const RG=[[1,"1 ora"],[6,"6 ore"],[24,"24 ore"],[168,"7 giorni"]];
 $("ranges").replaceChildren(...RG.map(([h,t])=>{const b=el("button","",t);b.style.marginRight="4px";b.setAttribute("aria-pressed",h==hours);b.onclick=()=>{hours=h;[...$("ranges").children].forEach(c=>c.setAttribute("aria-pressed",c==b));loadH()};return b}));
 $("tbl").onclick=()=>{table=!table;$("tbl").setAttribute("aria-pressed",table);chart()};$("q").oninput=log;$("rt").onchange=log;
-$("kill").onclick=async()=>{if(confirm("Chiudere tutte le posizioni e bloccare il desk? Per ripartire servirà il riarmo da terminale."))await fetch("/api/kill",{method:"POST",headers:{"X-Desk":"kill"}})};
-async function load(){try{state(await(await fetch("/api/state")).json())}catch(e){chip($("mode"),"cr","Dashboard scollegata")}}
-async function loadH(){try{hist=await(await fetch("/api/history?h="+hours)).json();if(!$("plot").matches(":hover"))chart()}catch(e){}}
+async function ask(u,o){try{const r=await fetch(u,{...o,signal:AbortSignal.timeout(8000)});if(r.ok)return await r.json();throw Error("errore "+r.status)}
+ catch(e){throw Error(e.name=="TimeoutError"?"nessuna risposta in 8 secondi":e.name=="TypeError"?"collegamento interrotto":e.message)}}
+function msg(){const at=t=>new Date(t*1000).toLocaleTimeString("it-IT"),live=S&&!cut,out=[];           // il riquadro rosso in alto: quello che non può restare taciuto
+ if(live&&(S.kill||S.asked)){lost="";sent=0}
+ if(lost)out.push(`Blocco non confermato: ${lost}. Le posizioni possono essere ancora aperte. Riprova, oppure dal terminale del server:`);
+ else if(cut)out.push(`La dashboard non si aggiorna: ${cut}. ${S?`I numeri qui sotto sono delle ${at(S.ts)}. `:""}Il desk può essere ancora in funzione. Per fermarlo, dal terminale del server:`);
+ const cmd=out.length,n=live?S.positions.length:0,w=live&&S.asked||sent;
+ if(live&&S.kill)out.push(`Desk bloccato: ${S.kill.detail}. ${n?`Posizioni ancora aperte: ${n}.`:"Tutte le posizioni sono chiuse."} Per ripartire serve il riarmo da terminale.`);
+ else if(w)out.push(`Blocco richiesto alle ${at(w)}: i nodi non l'hanno ancora confermato. Se questo avviso resta, i nodi sono fermi e le posizioni si chiuderanno al prossimo avvio.`);
+ if(out.join()==shown)return;shown=out.join();
+ document.title=(shown?"⚠ ":"")+"Trading desk";$("msg").hidden=!shown;$("msg").replaceChildren(...out.map(t=>el("p","",t)));if(cmd)$("msg").children[0].after(el("code","",CMD))}
+$("kill").onclick=async()=>{if(!confirm("Chiudere tutte le posizioni e bloccare il desk? Per ripartire servirà il riarmo da terminale."))return;
+ const b=$("kill");b.disabled=true;b.textContent="Invio il blocco…";lost="";
+ try{await ask("/api/kill",{method:"POST",headers:{"X-Desk":"kill"}});sent=Date.now()/1000}catch(e){lost=e.message}
+ b.disabled=false;b.textContent="Ferma tutto";msg()};
+async function load(){if(busy)return;busy=true;
+ try{state(await ask("/api/state"));cut=""}
+ catch(e){cut=e.message;chip($("mode"),"cr","Dashboard scollegata");chip($("ks"),"wa","Kill-switch: stato sconosciuto");$("nodes").replaceChildren()}
+ busy=false;document.body.classList.toggle("old",!!cut);msg()}
+async function loadH(){try{hist=await ask("/api/history?h="+hours);if(!$("plot").matches(":hover"))chart()}catch(e){}}
 load();loadH();setInterval(load,2000);setInterval(loadH,15000);addEventListener("resize",chart);
 </script>
 </body>

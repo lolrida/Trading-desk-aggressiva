@@ -1,0 +1,65 @@
+{
+ "constraint-driven-development": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "7a8a14067b89d2ad2111847ad0ce7d7caa80cd48f150ce76ecba272c5b253113"
+ },
+ "debugging-and-error-recovery": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "befd1c004f67fe026c89da2322d7d017db36389dfbd757b206656453ce79c940"
+ },
+ "humanizer": {
+  "commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
+  "licenza": "MIT",
+  "raccolta": "humanizer",
+  "repository": "blader/humanizer",
+  "sha256": "6249879e04b59f25852701b3b226c11ed0a7be59f6b0214cd421b2b5b8b94327"
+ },
+ "planning-and-task-breakdown": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "a4e5971c88e04e11ff93a841eab56b6c426ba877511bd7bf7471ec0a065b8d69"
+ },
+ "playwright-cli": {
+  "commit": "e21cc1fbaaff0f57dedc4e1a07f174978f729403",
+  "licenza": "Apache-2.0",
+  "raccolta": "playwright-cli",
+  "repository": "microsoft/playwright-cli",
+  "sha256": "3f8f9f1e030e6d5f5604104bb0acce678b806cd9b7f6ee05b27ab8a56c2b0a1a"
+ },
+ "security-and-hardening": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "2231c1b3f0760f0c412bb5c60ee9a9bdb884214bd28e0bb5fbef0849725f874a"
+ },
+ "source-driven-development": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "3d52b07f93ee7b463098d8c033e41da67421879136cad92cfa7d3c3aa417c9db"
+ },
+ "spec-driven-development": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "fdcc477a7fb90ba328f92754022861f10539c2cf34d610d383d5fad47e769fbe"
+ },
+ "test-driven-development": {
+  "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+  "licenza": "MIT",
+  "raccolta": "agent-skills",
+  "repository": "addyosmani/agent-skills",
+  "sha256": "3a57bd01e8bb39d76e90dc9abf61caa3466edffd4bd6cf5f1ed9ad811ce8ccba"
+ }
+}
