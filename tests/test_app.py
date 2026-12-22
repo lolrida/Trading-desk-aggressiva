@@ -199,6 +199,11 @@ def test_app(esiti, nome):
     assert esiti[nome] is None, esiti[nome]
 
 
+def test_the_two_manifests_differ_only_where_they_must():
+    a, b = (json.loads((APP / f"manifest{x}.webmanifest").read_text()) for x in ("", "-altri"))
+    assert "start_url" not in a and b == a | {"start_url": "./"}
+
+
 def test_publishing_sends_the_app_and_nothing_else(tmp_path):
     far, here = tmp_path / "lontano.git", tmp_path / "desk"
     git = lambda *a, at=far: subprocess.run(["git", *a], cwd=at, check=True, capture_output=True, text=True).stdout.strip()

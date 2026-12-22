@@ -74,6 +74,8 @@ envs/desk/bin/python -m desk telefono
 
 Inquadra il codice con la fotocamera dell'iPhone e apri il link in Safari. Poi Condividi, *Aggiungi alla schermata Home*, e apri Desk da lì: si collega da sola. L'invito vale per un dispositivo e scade dopo un'ora. I dispositivi possono essere dieci.
 
+Su Android e sul computer apri il link e tocca *Collega*. Se il browser sa installarla, il pulsante è in fondo agli avvisi (la campanella).
+
 | Opzione di `telefono` | Cosa fa |
 |---|---|
 | `--elenco` | i dispositivi collegati e quando sono stati visti |

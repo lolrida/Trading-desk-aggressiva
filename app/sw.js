@@ -1,7 +1,7 @@
 // Tiene l'app pronta anche senza rete e mostra le notifiche dove il sistema non lo fa da solo.
 // La versione la scrive scripts/publish_app.sh: se cambia un file, cambia lei, e i telefoni scaricano l'app nuova.
 const V = 'desk-prova';
-const FILES = ['./', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png'];
+const FILES = ['./', 'app.css', 'app.js', 'manifest.webmanifest', 'manifest-altri.webmanifest', 'icons/180.png', 'icons/192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('desk-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -34,6 +34,7 @@ async function collegato(b, opt) {
   await vedi(p, ".hero h1[aria-label]");
   return p;
 }
+const safari = p => p.addInitScript(() => { delete window.onbeforeinstallprompt });      // Safari non installa da sé: si riconosce da questo
 const gettone = p => p.evaluate(() => JSON.parse(localStorage.getItem("desk.link")).token);
 const foglio = async (p, re) => { await vedi(p, "#sheet[open] #sheet-title", re); await p.waitForTimeout(560) };
 const chiudi = async p => { await p.keyboard.press("Escape"); await sparisce(p, "#sheet") };
@@ -78,9 +79,11 @@ const prove = {
     const buono = () => sql(`select count(*) from trading_desk.code where hash = sha256('${ricavato}')`);
     assert.equal(await buono(), "1");
     const p = await dispositivo(b, iPhone);
+    await safari(p);
     await p.goto(invito);
     await vedi(p, "#app", /Aggiungi alla schermata Home/);
     assert.equal(p.url(), invito, "l'icona si aggiunge con l'invito nell'indirizzo");
+    assert.equal(await p.evaluate(async () => (await (await fetch(document.querySelector("link[rel=manifest]").href)).json()).start_url), undefined, "con una pagina iniziale l'icona perderebbe l'invito");
     await p.waitForTimeout(800);
     assert.equal(await buono(), "1", "aprirlo in Safari non deve consumarlo");
     const q = await dispositivo(b, iPhone);
@@ -208,6 +211,9 @@ const prove = {
     await p.evaluate(() => navigator.serviceWorker.ready);
     const cdp = await c.newCDPSession(p), reg = new Promise(ok => cdp.on("ServiceWorker.workerRegistrationUpdated", e => e.registrations[0] && ok(e.registrations[0].registrationId)));
     await cdp.send("ServiceWorker.enable");
+    const manca = async () => (await cdp.send("Page.getInstallabilityErrors")).installabilityErrors.map(x => x.errorId).filter(x => x !== "in-incognito");
+    for (let i = 0; i < 40 && (await manca()).length; i++) await p.waitForTimeout(100);
+    assert.deepEqual(await manca(), [], "fuori dall'iPhone la installa il browser");
     const sw = c.serviceWorkers()[0], data = await chiedi("messaggio"), registrationId = await reg;
     await sw.evaluate(() => {
       const P = ServiceWorkerRegistration.prototype, f = P.showNotification; self.mostrate = [];

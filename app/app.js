@@ -168,6 +168,10 @@ function leave(why) {
 const UA = navigator.userAgent;
 const iPhone = /iPhone|iPod/.test(UA), iPad = /iPad/.test(UA) || /Macintosh/.test(UA) && navigator.maxTouchPoints > 1;
 const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+if ('onbeforeinstallprompt' in window) {                     // Chrome e simili: la installano loro, e lì dentro si ritrova già collegata
+  $('link[rel=manifest]').href = 'manifest-altri.webmanifest';
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.prompt = e; if (K) render(); });
+}
 const device = () => iPhone ? 'iPhone' : iPad ? 'iPad' : /Android/.test(UA) ? 'Android' : /Macintosh/.test(UA) ? 'Mac' : /Windows/.test(UA) ? 'PC Windows' : 'Computer';
 
 function invite(text) {
@@ -749,7 +753,6 @@ async function boot() {
   if (K && Date.now() - LS.get('halt') < 3e5) { show('stop'); halt(); }      // l'app è stata chiusa mentre un blocco aspettava la rete
   addEventListener('hashchange', route); document.addEventListener('visibilitychange', wake); addEventListener('online', beat); addEventListener('pageshow', wake);
   wide.addEventListener('change', render); setInterval(() => { if (!document.hidden && K) soon(); }, 15000);
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.prompt = e; });
   if ('serviceWorker' in navigator) {
     const had = navigator.serviceWorker.controller, reg = await navigator.serviceWorker.register('sw.js').catch(() => null);
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) S.reload = true; });
