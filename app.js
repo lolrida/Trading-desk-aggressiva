@@ -342,7 +342,7 @@ function decision(e) {
   return h('button', { c: 'row', do: 'sheet', a: 'evento:' + e.id, k: e.id }, h('span', { c: 'badge ' + loud }, icon(look)),
     h('span', { c: 'main why' }, h('b', null, x.b), h('span', null, x.s)), h('span', { c: 'end' }, x.v != null && h('b', { c: tone(x.v) }, usd(x.v, 2, true)), h('span', null, clock(e.ts))));
 }
-const list = (rows, empty) => rows.length ? h('div', { c: 'card' }, rows) : h('div', { c: 'card none' }, empty);
+const list = (rows, empty, c = '') => rows.length ? h('div', { c: 'card ' + c }, rows) : h('div', { c: 'card none' }, empty);
 
 // ------------------------------------------------------------------ pagine
 function top() {
@@ -418,7 +418,7 @@ function strategie() {
     s.fills > 0 && spark(s.name), h('span', { c: 'end' }, h('b', { c: tone(s.pnl) }, usd(s.pnl, 2, true)), h('span', null, s.net_bps == null ? 'nessuno scambio' : `${num(s.net_bps, 1, true)} pb`))));
   const line = (a, i, t, sub) => h('button', { c: 'row', do: 'sheet', a, k: a }, h('span', { c: 'badge' }, icon(i)), h('span', { c: 'main two' }, h('b', null, t), h('span', null, sub)), icon('next'));
   return page('strategie',
-    h('section', null, h('div', { c: 'delta' }, h('span', { c: tone(tot) }, usd(tot, 2, true)), h('span', null, 'dall\'inizio, tolti tutti i costi')), h('div', { css: { height: '14px' } }), list(rows, 'Nessuna strategia in campo'), h('p', { c: 'tip-note' }, 'pb: punti base netti per ogni dollaro scambiato')),
+    h('section', null, h('div', { c: 'delta' }, h('span', { c: tone(tot) }, usd(tot, 2, true)), h('span', null, 'dall\'inizio, tolti tutti i costi')), h('div', { css: { height: '14px' } }), list(rows, 'Nessuna strategia in campo', 'cols'), h('p', { c: 'tip-note' }, 'pb: punti base netti per ogni dollaro scambiato')),
     sect('Da dove arrivano', null, h('div', { c: 'card' },
       st && line('fabbrica', 'cog', 'Fabbrica automatica', `${num(st.PAPER || 0)} promosse su ${num(tried)} formule provate`),
       Object.keys(ag).length > 0 && line('agenti', 'wave', 'Agenti', `${Object.keys(ag).length} al lavoro, ${Object.keys(r.swarm.roles || {}).length} nel comitato`),

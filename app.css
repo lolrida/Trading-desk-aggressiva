@@ -146,6 +146,14 @@ button.row:active { background: var(--well); }
 .key { width: 4px; align-self: stretch; margin: 3px 0; flex: none; border-radius: 3px; background: var(--c, var(--ink3)); }
 .key.spot { width: 9px; height: 9px; align-self: center; margin: 0; border-radius: 50%; }
 .spark { width: 64px; height: 30px; flex: none; overflow: visible; fill: none; stroke: var(--c, var(--ink3)); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+/* strategie: prima il nome per intero, poi la curva, che si stringe se serve; tutte in colonna, qualunque sia la cifra accanto */
+.cols { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; column-gap: 12px; }
+.cols > .row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.cols .main > span { width: 0; min-width: 100%; }
+.cols .main > .warn { white-space: normal; }
+.cols .spark { width: 100%; max-width: 64px; justify-self: end; }
+.cols > .row > .end { grid-column: 4; }
+.cols > .row > .main + .end { grid-column: 3 / -1; }
 .none { padding: 26px 18px; text-align: center; color: var(--ink2); }
 
 /* pillole di scelta */
