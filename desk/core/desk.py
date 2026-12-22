@@ -89,6 +89,8 @@ class Desk:
         self._mism = 0
         self._tries: dict[tuple[str, str], tuple[int, float]] = {}   # chiusure non eseguite: (tentativi, prossimo tentativo)
         self.funding: dict[str, tuple[float, float]] = {}     # strumento -> (tasso orario, prezzo oracolo)
+        self._off = 0                                         # ultima ora di funding addebitata prima di fermarsi, dallo stato salvato
+        self.owed: list[list] = []                            # funding di ore a desk spento: [strategia, strumento, quantità, prezzo, prima ora, ultima ora]
         self._hour_mark: dict[str, tuple[float, float]] = {}
         self.equity_curve: list[tuple[float, float]] = []
         self.counts = {"orders": 0, "fills": 0, "rejects": 0, "quotes": 0, "trades": 0}
@@ -380,8 +382,10 @@ class Desk:
         if sec != self._sec:
             self._sec = sec
             hour = sec // 3600
-            if self._hour and hour != self._hour:
+            if self._hour and hour == self._hour + 1:
                 self._on_hour(now)
+            elif 0 < (last := self._hour or self._off) < hour:      # desk spento, o macchina sospesa: qualche ora non è mai scoccata
+                self._owe(last + 1, hour)
             self._hour = hour
             if not self.equity_curve or now - self.equity_curve[-1][0] >= 10:
                 self.equity_curve.append((now, r["equity"]))
@@ -413,6 +417,25 @@ class Desk:
                 if to > t0:
                     self.alloc.observe(a.name, 1e4 * (pnl - p0) / (to - t0), pnl - p0, self.risk.equity(now))
                 self._hour_mark[a.name] = (pnl, to)
+        self.risk.invalidate()
+
+    def _owe(self, a: int, b: int) -> None:
+        """Segna il funding delle ore da `a` a `b`, passate senza che il desk girasse: l'exchange lo fa pagare lo stesso."""
+        rows = [[s, i, p.qty, (self.lg.exit_px(i, p.qty) if i in self.lg.marks else 0.0) or p.avg, a, b]
+                for (s, i), p in self.lg.pos.items() if p.qty and "-PERP" in i]
+        if rows:
+            self.owed += rows
+            self.j.log("funding", f"{b - a + 1} ore passate a desk fermo: il funding di {len(rows)} posizioni si addebita appena arrivano i tassi veri")
+
+    def pay_owed(self, row: list, rates: dict[int, float]) -> None:
+        """Addebita una riga del conto in sospeso. `rates` va dall'ora al tasso pagato in quell'ora."""
+        if row not in self.owed:
+            return
+        self.owed.remove(row)
+        s, i, qty, px, a, b = row
+        cost = qty * px * sum(rates.values())
+        self.lg.charge(s, i, cost)
+        self.j.log("funding", f"funding di {len(rates)} ore su {b - a + 1} passate a desk fermo", strategy=s, instrument=i, paid=round(cost, 6))
         self.risk.invalidate()
 
     def reconcile(self, external_equity: float) -> None:
@@ -448,7 +471,7 @@ class Desk:
 
     def dump(self) -> dict:
         return {"v": 1, "ts": self.now(), "ledger": self.lg.dump(), "risk": self.risk.dump(), "alloc": self.alloc.dump(), "seq": self._seq,
-                "curve": self.equity_curve[-20000:], "hour_mark": self._hour_mark}
+                "curve": self.equity_curve[-20000:], "hour_mark": self._hour_mark, "hour": self._hour, "owed": self.owed}
 
     def load(self, d: dict) -> None:
         self.lg.load(d["ledger"])
@@ -465,6 +488,8 @@ class Desk:
         self._seq = d["seq"]
         self.equity_curve = [tuple(x) for x in d["curve"]]
         self._hour_mark = {k: tuple(v) for k, v in d["hour_mark"].items()}
+        self._off = d.get("hour") or int(d["ts"]) // 3600
+        self.owed = [list(x) for x in d.get("owed", [])]
 
     def close_orphans(self, taker_fee) -> int:
         """Dopo un crash il conto simulato riparte vuoto: le posizioni salvate si chiudono al prezzo corrente, fee inclusa."""

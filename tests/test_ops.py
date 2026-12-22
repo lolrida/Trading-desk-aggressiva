@@ -38,6 +38,31 @@ def test_watchdog_rules(s, code):
     assert (r and r[0]) == code
 
 
+def test_absence_is_told_at_restart(tmp_path, monkeypatch):
+    """Macchina spenta tre ore e mezza con posizioni aperte: al ritorno si dice da quando e quante erano."""
+    boot = 1797943183.0
+    a, b = st(wall=boot - 12433), st(wall=boot - 12440)
+    n = len(a["positions"]) + len(b["positions"])
+    lv, m = watchdog.absence([a, b, st(wall=boot - 1, positions=[])], boot)
+    assert lv == "ATTENZIONE" and "3 ore e 27 minuti, dal 22/12 alle 09:12 UTC" in m and f"con {n} posizioni" in m
+    assert "fermo 10 minuti" in watchdog.absence([st(wall=boot - 600)], boot)[1]
+    assert watchdog.absence([st(wall=boot - 200)], boot) is None                                   # un riavvio normale
+    assert watchdog.absence([st(wall=boot - 9000, positions=[])], boot) is None                    # fermo, ma senza niente in mano
+    assert watchdog.absence([a, st(wall=boot - 2)], boot) is None                                  # è ripartito solo il controllore
+    assert watchdog.absence([], boot) is None
+
+    sent = []
+    (tmp_path / "status-hl.json").write_text(json.dumps(st(wall=time.time() - 7200)))
+    monkeypatch.setattr(watchdog, "STATE", tmp_path)
+    monkeypatch.setattr(watchdog, "Alerts", lambda: type("A", (), {"channels": [], "send": lambda _, t, level="INFO": sent.append((level, t))})())
+
+    def end(_): raise KeyboardInterrupt
+    monkeypatch.setattr(watchdog.time, "sleep", end)
+    with pytest.raises(KeyboardInterrupt):
+        watchdog.main()
+    assert [x for x, _ in sent] == ["INFO", "ATTENZIONE"] and "2 ore e 0 minuti" in sent[1][1]
+
+
 def test_watchdog_sums_the_nodes():
     a, b = st(equity=72_500.0, day_pnl=-2_500.0, peak=75_000.0), st(equity=23_400.0, day_pnl=-1_600.0, peak=25_000.0)
     assert watchdog.check(a, T0) is None and watchdog.total([a, b])[0] == "TOTAL_DAILY_LOSS"

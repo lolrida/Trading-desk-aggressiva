@@ -60,6 +60,18 @@ def dark(ss: list[dict], now: float, told: dict[str, float]) -> list[tuple[str, 
     return out
 
 
+def absence(ss: list[dict], boot: float) -> tuple[str, str] | None:
+    """(livello, testo) se il desk riparte dopo essere rimasto fermo con posizioni aperte. Un riavvio di pochi minuti non fa notizia."""
+    held = [s for s in ss if s["positions"]]
+    last = max((s["wall"] for s in held), default=boot)
+    if boot - last < DARK:
+        return None
+    m, n = round((boot - last) / 60), sum(len(s["positions"]) for s in held)
+    since = time.strftime("%d/%m alle %H:%M", time.gmtime(last))
+    return "ATTENZIONE", f"il desk è rimasto fermo {f'{m // 60} ore e {m % 60} minuti' if m >= 60 else f'{m} minuti'}, dal {since} UTC, " \
+        f"con {n} posizioni aperte: in quel tempo stop e kill-switch non potevano agire"
+
+
 def total(ss: list[dict]) -> tuple[str, str] | None:
     """La stessa verifica sulla somma dei nodi: due perdite medie insieme possono essere una perdita grande."""
     E, day0 = sum(s["equity"] for s in ss), sum(s["equity"] - s["day_pnl"] for s in ss)
@@ -122,6 +134,8 @@ def main() -> None:
     told: dict[str, float] = {}
     looked = 0.0
     al.send(f"watchdog in funzione, canali: {', '.join(al.channels) or 'solo file var/alerts.log'}")
+    if m := absence(read(0.0, boot), boot):                  # gli stati lasciati dalla sessione di prima, letti prima che i nodi li riscrivano
+        al.send(m[1], m[0])
     while True:
         time.sleep(2)
         now = time.time()

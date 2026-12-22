@@ -1,4 +1,5 @@
 """Il desk intero contro un broker finto: ordini, stop, kill, funding, riavvio."""
+import orjson
 import pytest
 
 from desk.core.desk import Alpha, Desk
@@ -6,6 +7,7 @@ from desk.core.journal import Journal
 from desk.core.killswitch import KillSwitch
 from desk.core.limits import DESK_LIMITS
 from desk.core.types import Instrument
+from desk.data.arrears import Collector
 
 BTC = "BTC-USD-PERP.HYPERLIQUID"
 
@@ -239,6 +241,132 @@ def test_funding_on_the_hour(mk):
     assert e - d.lg.equity() == pytest.approx(0.2 * 50_000 * 1e-4)
     q(b, d, 50_000, dt=5)
     assert d.lg.funding_paid() == pytest.approx(1.0)            # una volta sola
+
+
+def test_funding_while_the_desk_was_off(mk):
+    """Spento tre ore con una posizione aperta: quelle ore si pagano, una volta sola, anche se il desk si riavvia di nuovo."""
+    b, d, a = mk("x")
+    b.t = 500_000 * 3600 + 1800
+    q(b, d, 50_000)
+    d.target(a, BTC, 0.2, "entro")
+    q(b, d, 50_000)
+    s = orjson.loads(orjson.dumps(d.dump()))
+    b2, d2, a2 = mk("y")
+    b2.t = b.t + 3 * 3600
+    d2.load(s)
+    q(b2, d2, 50_000)
+    assert [r[4:] for r in d2.owed] == [[500_001, 500_003]] and d2.lg.funding_paid() == 0
+    b3, d3, a3 = mk("z")
+    b3.t = b2.t + 5
+    d3.load(orjson.loads(orjson.dumps(d2.dump())))
+    q(b3, d3, 50_000)
+    assert len(d3.owed) == 1
+    row, e = list(d3.owed[0]), d3.lg.equity()
+    d3.pay_owed(row, {500_001: 1e-5, 500_002: 2e-5, 500_003: -1e-5})
+    assert e - d3.lg.equity() == pytest.approx(0.2 * 49_999 * 2e-5) == d3.lg.funding_paid()
+    d3.pay_owed(row, {500_001: 1e-5})
+    assert e - d3.lg.equity() == pytest.approx(0.2 * 49_999 * 2e-5) and not d3.owed
+    q(b3, d3, 50_000, dt=60)
+    assert not d3.owed
+
+
+def test_state_saved_before_this_rule_still_pays(mk):
+    b, d, a = mk("x")
+    b.t = 500_000 * 3600 + 3590
+    q(b, d, 50_000)
+    d.target(a, BTC, -0.2, "entro")
+    s = {k: v for k, v in d.dump().items() if k not in ("hour", "owed")}
+    b2, d2, a2 = mk("y")
+    b2.t = b.t + 20
+    d2.load(s)
+    q(b2, d2, 50_000)
+    assert [r[4:] for r in d2.owed] == [[500_001, 500_001]] and d2.owed[0][2] < 0
+
+
+def test_funding_after_a_suspended_machine(mk):
+    """Il processo sopravvive ma l'orologio salta: valgono i tassi storici di ogni ora, non l'ultimo tasso visto."""
+    b, d, a = mk()
+    b.t = 500_000 * 3600 + 3000
+    q(b, d, 50_000)
+    d.target(a, BTC, 0.2, "entro")
+    d.on_ref(BTC, index=50_000, funding=1e-4)
+    q(b, d, 50_000)
+    q(b, d, 50_000, dt=4 * 3600)
+    assert [r[4:] for r in d.owed] == [[500_001, 500_004]] and d.lg.funding_paid() == 0
+    q(b, d, 50_000, dt=1200)                                       # l'ora dopo scocca normalmente
+    assert d.lg.funding_paid() == pytest.approx(0.2 * 50_000 * 1e-4) and len(d.owed) == 1
+
+
+def test_arrears_of_a_closed_position_hit_the_strategy(mk):
+    b, d, a = mk("x")
+    b.t = 500_000 * 3600 + 1800
+    q(b, d, 50_000)
+    d.target(a, BTC, 0.2, "entro")
+    b2, d2, a2 = mk("y")
+    b2.t = b.t + 3600
+    d2.load(d.dump())
+    q(b2, d2, 50_000)
+    d2.target(a2, BTC, 0.0, "esco")
+    e, pnl = d2.lg.equity(), d2.lg.strategy_pnl("t1")
+    d2.pay_owed(list(d2.owed[0]), {500_001: 1e-4})
+    assert a2.pos(BTC) == 0 and e - d2.lg.equity() == pytest.approx(0.2 * 49_999 * 1e-4) == pnl - d2.lg.strategy_pnl("t1")
+
+
+def test_no_position_no_arrears(mk):
+    b, d, a = mk("x")
+    b.t = 500_000 * 3600 + 1800
+    q(b, d, 50_000)
+    b2, d2, a2 = mk("y")
+    b2.t = b.t + 9 * 3600
+    d2.load(d.dump())
+    q(b2, d2, 50_000)
+    assert not d2.owed
+
+
+class Owing:
+    """Quanto basta del desk per provare la riscossione."""
+
+    def __init__(self, *rows): self.owed, self.paid = [list(r) for r in rows], []
+
+    def pay_owed(self, row, rates):
+        self.owed.remove(row)
+        self.paid.append((row[0], row[1], rates))
+
+
+def collect(c, desk, now):
+    c.tick(desk, now)
+    c.job.join(5)
+    c.tick(desk, now)
+
+
+def test_collector_retries_until_every_hour_is_known():
+    ans = {"A": [{7: 1e-5}, {7: 1e-5, 8: 2e-5}], "B": [RuntimeError("giù"), {7: 0.0, 8: 0.0}]}
+    asked = []
+
+    async def read(net, i, a, b):
+        asked.append(i)
+        r = ans[i].pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+    c = Collector(read, pause=0, retry=60)
+    desk = Owing(["s1", "A", 1.0, 10.0, 7, 8], ["s2", "A", 2.0, 10.0, 7, 8], ["s1", "B", 1.0, 10.0, 7, 8])
+    collect(c, desk, 1000.0)
+    assert not desk.paid and len(desk.owed) == 3 and asked == ["A", "B"]          # due strategie, una sola lettura
+    c.tick(desk, 1030.0)
+    assert c.n == 1                                                               # non insiste prima di un minuto
+    collect(c, desk, 1061.0)
+    assert not desk.owed and [x[:2] for x in desk.paid] == [("s1", "A"), ("s2", "A"), ("s1", "B")]
+
+
+def test_collector_gives_up_on_an_hour_never_published():
+    async def read(net, i, a, b): return {7: 1e-5}
+    c = Collector(read, pause=0, retry=60, tries=3)
+    desk = Owing(["s1", "A", 1.0, 10.0, 7, 8])
+    for k in range(3):
+        assert desk.owed
+        collect(c, desk, 1000.0 + 61 * k)
+    assert desk.paid == [("s1", "A", {7: 1e-5})]
 
 
 def test_restart_recovers_and_closes_orphans(mk):

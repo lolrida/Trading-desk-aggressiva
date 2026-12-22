@@ -26,6 +26,7 @@ from ..core.desk import Desk
 from ..core.journal import Journal, recent
 from ..core.killswitch import KillSwitch
 from ..core.types import Instrument
+from ..data.arrears import Collector
 from ..strategies.carry import Carry
 from ..strategies.momentum import Factory, Momentum, Rebound, Shadow, Swarm
 from ..strategies.xmm import CrossMM
@@ -101,6 +102,16 @@ class DynamicUniverse(Hook):
                     h.desk.j.log("universe", "strumento aggiunto: lo chiede un segnale", instrument=i, strategy=a.name)
 
 
+class Arrears(Hook):
+    """Paga il funding delle ore in cui il desk era fermo con posizioni aperte."""
+
+    def __init__(self) -> None:
+        self.x = Collector()
+
+    def on_tick(self, h: Host, now: float) -> None:
+        self.x.tick(h.desk, now)
+
+
 def add(desk: Desk, i: str, tab: dict) -> None:
     cls, cl = classify(coin(i))
     desk.add_instrument(Instrument(i, cls, *tab[i], cluster=cl))
@@ -156,7 +167,7 @@ def build(capital: float, fresh: bool, latency: float) -> tuple[LiveNode, Host]:
                 account_type=AccountType.MARGIN, default_leverage=Decimal(10), book_type=BookType.L2_MBP, fee_model=fees,
                 latency_model=StaticLatencyModel(base_latency_nanos=int(latency * 1e9)), queue_position=True, liquidity_consumption=True))
             .build())
-    host = Host(HostConfig(desk=desk, broker=br, hooks=(StateHook(), DynamicUniverse(fees))))
+    host = Host(HostConfig(desk=desk, broker=br, hooks=(StateHook(), DynamicUniverse(fees), Arrears())))
     node.add_strategy(host)
     return node, host
 

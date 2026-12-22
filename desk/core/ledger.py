@@ -94,12 +94,20 @@ class Ledger:
         for (strat, i), p in self.pos.items():
             if i == iid and p.qty:
                 cost = p.qty * ref_px * rate
-                p.realized -= cost
-                p.funding += cost
-                s = self.stats.setdefault(strat, {"fees": 0.0, "funding": 0.0, "turnover": 0.0, "fills": 0, "maker": 0})
-                s["funding"] += cost
+                self.charge(strat, iid, cost)
                 tot += cost
         return tot
+
+    def charge(self, strat: str, iid: str, cost: float) -> None:
+        """Funding a carico di una posizione. Se nel frattempo è stata chiusa, lo paga la strategia."""
+        p = self.pos.get((strat, iid))
+        if p is None:
+            self.closed_pnl[strat] = self.closed_pnl.get(strat, 0.0) - cost
+        else:
+            p.realized -= cost
+            p.funding += cost
+        s = self.stats.setdefault(strat, {"fees": 0.0, "funding": 0.0, "turnover": 0.0, "fills": 0, "maker": 0})
+        s["funding"] += cost
 
     def on_income(self, strat: str, usd: float) -> None:
         """Entrate che non nascono da un trade: premi di liquidità, rimborsi."""

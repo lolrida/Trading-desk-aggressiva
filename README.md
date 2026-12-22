@@ -153,6 +153,7 @@ Ognuno sta nel proprio ambiente. Si installano per nome, per esempio `scripts/se
 
 ## Limiti da conoscere
 
+- A server spento o sospeso il desk non controlla niente: gli stop e il kill-switch tornano ad agire solo quando riparte, e fino ad allora non arriva nessun avviso. Serve una macchina sempre accesa. Al ritorno le posizioni si valutano ai prezzi del momento, il funding delle ore saltate si paga con i tassi veri e arriva un avviso con la durata dell'assenza.
 - Il paper non vede la reazione degli altri: quando offriamo prezzi noi, i risultati veri saranno peggiori.
 - I premi di Polymarket sono una stima fatta con la loro formula pubblica, non un pagamento ricevuto.
 - Polymarket non accetta nuove posizioni da vari paesi, Italia compresa ([elenco ufficiale](https://docs.polymarket.com/api-reference/geoblock)). Il paper legge solo dati pubblici, ma da un server in Italia il sito può essere irraggiungibile: in quel caso arriva un avviso e gli altri mercati lavorano lo stesso.
