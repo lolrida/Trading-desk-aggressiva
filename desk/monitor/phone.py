@@ -38,6 +38,7 @@ PLAN = {"ora": (2, 60), "avvisi": (2, 60), "registro": (8, 120), "grafico": (60,
 RANGES = (1, 6, 24, 168)                                     # ore dei grafici
 WILL = 6 * 3600                                              # ogni quanto si rinnova l'avviso di silenzio lasciato sul ponte: la firma vale un giorno
 SHARE = {"operazioni": 160, "quotazioni": 60, "rischio": 90, "segnali": 90, "mercati": 60, "sistema": 50, "routine": 30}       # voci del registro tenute per gruppo
+TICKETS = 5                                                  # per quanti dispositivi vale un invito. Sull'iPhone Safari e l'icona sulla schermata Home non si parlano: contano come due
 TEST = ("Funziona", "Le notifiche del desk arrivano su questo dispositivo.")
 FIELDS = ("ts", "kind", "strategy", "instrument", "reason", "side", "qty", "px", "fee", "maker", "order", "code", "net", "bps", "usd", "paid", "old", "new", "stage", "intent", "equity", "positions")
 
@@ -223,6 +224,7 @@ class Phone:
         self.log, self.trades = Log(Tail(var / "journal", back=6_000_000)), Trades()
         self.sent: dict[str, tuple[float, str]] = {}         # documento: (quando è partito, impronta)
         self.phones: list[dict] = []
+        self.known = remembered()                            # chi era già collegato: gli altri si annunciano
         self.rev, self.watch, self.wills_at = None, False, 0.0
         self.taken: dict[str, None] = {}                     # comandi eseguiti, da confermare al ponte
         self.dead: set[str] = set()                          # indirizzi scaduti, da togliere dal ponte
@@ -314,6 +316,10 @@ class Phone:
 
     def obey(self, r: dict, done: set[str]) -> None:
         if r["phones"] is not None:                          # un dispositivo in più, in meno o con altre scelte
+            for p in r["phones"] if self.known is not None else []:
+                if p["id"] not in self.known:                # l'invito vale più volte: se lo usa qualcun altro, si deve sapere
+                    self.al.send(f"Si è collegato al desk: {p['name']}. Se non lo riconosci, scollegalo dalla campanella dell'app.", topic="emergenze", title="Dispositivo nuovo", dedup=0)
+            self.known = {p["id"] for p in r["phones"]}
             self.phones, self.rev, self.wills_at = r["phones"], r["rev"], 0.0
         if self.watch != r["watch"]:
             self.watch = r["watch"]
@@ -355,19 +361,34 @@ class Phone:
             os.replace(f, alerts.PHONES)
 
 
+def remembered() -> set[str] | None:
+    """I dispositivi collegati l'ultima volta che il desk ha guardato. None se non ha mai guardato."""
+    try:
+        return {p["id"] for p in json.loads(alerts.PHONES.read_text())}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 # ---------------------------------------------------------------------- comandi da terminale
 def bridge() -> Bridge | None:
     e = dotenv(only=NEEDS)
     return Bridge(*(e[k] for k in NEEDS)) if all(k in e for k in NEEDS) else None
 
 
-async def invite(b: Bridge, ttl: int = 3600) -> str:
-    """Il link da aprire sul telefono. Vale per un dispositivo solo, e scade.
+def ticket(n: int) -> str:
+    """Il nome dell'ennesimo biglietto di un invito. app.js li prova in quest'ordine, finché ne trova uno buono."""
+    return f"codice {n}" if n else "codice"
 
-    Il codice non passa mai dal ponte: a lui arriva un valore che se ne ricava, e la chiave dei dati chiusa in una busta che non può aprire."""
+
+async def invite(b: Bridge, ttl: int = 3600) -> str:
+    """Il link da aprire sul telefono. Fa entrare TICKETS dispositivi, e scade.
+
+    Il codice non passa mai dal ponte: a lui arrivano i biglietti che se ne ricavano, buoni una volta ciascuno, e la chiave dei dati chiusa in una busta che non può aprire."""
     code = push.b64(os.urandom(16))
-    seek = push.b64(push.derive(code, "codice"))
-    await b.call("code", {"hash": hashlib.sha256(seek.encode()).hexdigest(), "ttl": ttl, "box": box(push.derive(code, "busta"), "chiave", b.data)})
+    env = box(push.derive(code, "busta"), "chiave", b.data)
+    for n in range(TICKETS):
+        seek = push.b64(push.derive(code, ticket(n)))
+        await b.call("code", {"hash": hashlib.sha256(seek.encode()).hexdigest(), "ttl": ttl, "box": env})
     return b.link(code)
 
 
@@ -408,7 +429,7 @@ async def _command(b: Bridge, show: bool, drop: str | None, test: bool) -> int:
         link = await invite(b)
         import segno
         segno.make(link, error="l").terminal(compact=True, border=2)
-        print(f"\n{link}\n\nInquadra il codice con la fotocamera dell'iPhone, o apri il link in Safari. Vale per un solo dispositivo e scade fra un'ora.")
+        print(f"\n{link}\n\nInquadra il codice con la fotocamera dell'iPhone, o apri il link in Safari. Vale per {TICKETS} dispositivi e scade fra un'ora.")
         return 0
     ps = await b.call("phones", {})
     if show:

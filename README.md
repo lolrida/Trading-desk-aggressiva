@@ -72,7 +72,7 @@ Capitale, limiti, posizioni, strategie, avvisi e ogni decisione con il suo motiv
 envs/desk/bin/python -m desk telefono
 ```
 
-Inquadra il codice con la fotocamera dell'iPhone e apri il link in Safari. Poi Condividi, *Aggiungi alla schermata Home*, e apri Desk da lì: si collega da sola. L'invito vale per un dispositivo e scade dopo un'ora. I dispositivi possono essere dieci.
+Inquadra il codice con la fotocamera dell'iPhone e apri il link in Safari. Poi Condividi, *Aggiungi alla schermata Home*, e apri Desk da lì: si collega da sola. Se l'app chiede un invito, copia il link e toccaci *Incolla l'invito*. Vale per cinque dispositivi, perché sull'iPhone Safari e l'icona hanno memorie separate e contano come due, e scade dopo un'ora. Quando si collega qualcuno, gli altri ricevono un avviso. I dispositivi possono essere dieci.
 
 Su Android e sul computer apri il link e tocca *Collega*. Se il browser sa installarla, il pulsante è in fondo agli avvisi (la campanella).
 

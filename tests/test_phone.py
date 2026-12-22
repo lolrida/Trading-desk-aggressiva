@@ -342,6 +342,40 @@ def test_an_expired_address_is_dropped_and_can_be_renewed(desk, monkeypatch):
 
 
 @needs_pg
+def test_an_invite_lets_in_every_copy_of_the_app(desk):
+    """Sull'iPhone Safari e l'icona sulla schermata Home non si parlano: per il ponte sono due dispositivi, e con un invito solo devono entrare tutti e due."""
+    async def go():
+        async with desk as k:
+            code = (await phone.invite(k.b)).rpartition(".")[2]
+            pair = lambda who, n: k.c.rpc("pair", str(who) * 43, {"code": push.b64(push.derive(code, phone.ticket(n))), "name": "iPhone"})
+            assert phone.ticket(0) == "codice" and phone.TICKETS == 5                   # il primo è quello che cercano anche le app non ancora aggiornate
+            assert {unseal(push.derive(code, "busta"), "chiave", pair(n, n)["box"]) for n in range(phone.TICKETS)} == {k.b.data}
+            with pytest.raises(cloud.Refused):
+                pair(9, 0)                                                             # ogni biglietto vale una volta: chi arriva sesto resta fuori
+            assert k.c.sql("select count(*) from trading_desk.code") == "0"
+    asyncio.run(go())
+
+
+@needs_pg
+def test_a_new_device_is_announced(desk):
+    async def go():
+        async with desk as k:
+            said = []
+            k.al.send = lambda text, *a, **kw: said.append((kw.get("title"), text, kw.get("topic")))
+            await k.pair()
+            p = phone.Phone(k.b, k.al, k.d, 18_787)
+            await p.cycle()
+            assert said == []                                                          # al primo avvio non si sa chi c'era già
+            await k.pair("Mac", "m" * 43)
+            await p.cycle()
+            assert said == [("Dispositivo nuovo", "Si è collegato al desk: Mac. Se non lo riconosci, scollegalo dalla campanella dell'app.", "emergenze")]
+            await k.pair("iPad", "p" * 43)
+            await phone.Phone(k.b, k.al, k.d, 18_787).cycle()                          # entrato mentre il desk era spento: si dice al ritorno
+            assert [x[1] for x in said[1:]] == ["Si è collegato al desk: iPad. Se non lo riconosci, scollegalo dalla campanella dell'app."]
+    asyncio.run(go())
+
+
+@needs_pg
 def test_missing_link_is_not_called_a_stop(desk):
     async def go():
         async with desk as k:

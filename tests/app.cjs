@@ -35,6 +35,9 @@ async function collegato(b, opt) {
   return p;
 }
 const safari = p => p.addInitScript(() => { delete window.onbeforeinstallprompt });      // Safari non installa da sé: si riconosce da questo
+/** I cinque biglietti di un invito, come li ricava l'app. */
+const biglietti = invito => [0, 1, 2, 3, 4].map(n => Buffer.from(crypto.hkdfSync("sha256", Buffer.from(invito.split(".").pop(), "base64url"), "", "trading-desk codice" + (n ? " " + n : ""), 32)).toString("base64url"));
+const buoni = invito => sql(`select count(*) from trading_desk.code where hash in (${biglietti(invito).map(x => `sha256('${x}')`)})`);
 const gettone = p => p.evaluate(() => JSON.parse(localStorage.getItem("desk.link")).token);
 const foglio = async (p, re) => { await vedi(p, "#sheet[open] #sheet-title", re); await p.waitForTimeout(560) };
 const chiudi = async p => { await p.keyboard.press("Escape"); await sparisce(p, "#sheet") };
@@ -63,21 +66,19 @@ const prove = {
     for (const segreto of [token, data, "74996", "momentum"]) assert.ok(!tutto.includes(segreto), "il ponte non deve poter leggere " + segreto);
     assert.deepEqual([p.errori, p.fuori], [[], []]);
   },
-  async usato(b) {                                        // un invito vale una volta: il secondo che lo apre resta fuori
-    const invito = await chiedi("invito"), p = await dispositivo(b), q = await dispositivo(b);
-    await p.goto(invito); await p.click("[data-do=pair]"); await vedi(p, ".hero h1[aria-label]");
+  async usato(b) {                                        // finiti i biglietti, o scaduto il tempo, chi apre l'invito resta fuori
+    const invito = await chiedi("invito"), q = await dispositivo(b);
+    await sql(`update trading_desk.code set expires = now() where hash in (${biglietti(invito).map(x => `sha256('${x}')`)})`);
     await q.goto(invito); await q.click("[data-do=pair]");
-    await vedi(q, "#app", /non vale più[\s\S]*già stato usato/);
+    await vedi(q, "#app", /non vale più[\s\S]*scaduto[\s\S]*cinque dispositivi/);
     assert.equal(await q.locator("#bar").isVisible(), false);
     const r = await dispositivo(b);                       // chi arriva senza invito non vede niente
     await r.goto(url);
     await vedi(r, "#app", /serve un invito/);
   },
   async iphone(b) {                                       // in Safari spiega come installarla e non consuma il codice; dalla schermata Home si collega da sola
-    const invito = await chiedi("invito"), codice = Buffer.from(invito.split(".").pop(), "base64url"), {defaultBrowserType, ...iPhone} = devices["iPhone 15"];
-    const ricavato = Buffer.from(crypto.hkdfSync("sha256", codice, "", "trading-desk codice", 32)).toString("base64url");
-    const buono = () => sql(`select count(*) from trading_desk.code where hash = sha256('${ricavato}')`);
-    assert.equal(await buono(), "1");
+    const invito = await chiedi("invito"), {defaultBrowserType, ...iPhone} = devices["iPhone 15"];
+    assert.equal(await buoni(invito), "5");
     const p = await dispositivo(b, iPhone);
     await safari(p);
     await p.goto(invito);
@@ -85,15 +86,56 @@ const prove = {
     assert.equal(p.url(), invito, "l'icona si aggiunge con l'invito nell'indirizzo");
     assert.equal(await p.evaluate(async () => (await (await fetch(document.querySelector("link[rel=manifest]").href)).json()).start_url), undefined, "con una pagina iniziale l'icona perderebbe l'invito");
     await p.waitForTimeout(800);
-    assert.equal(await buono(), "1", "aprirlo in Safari non deve consumarlo");
-    const q = await dispositivo(b, iPhone);
-    await q.addInitScript(() => Object.defineProperty(navigator, "standalone", {get: () => true}));
+    assert.equal(await buoni(invito), "5", "aprirlo in Safari non deve consumarlo");
+    const icona = async () => { const q = await dispositivo(b, iPhone); await q.addInitScript(() => Object.defineProperty(navigator, "standalone", {get: () => true})); return q };
+    const q = await icona();
     await q.goto(invito);
     await vedi(q, ".hero h1[aria-label]");
-    assert.equal(await buono(), "0");
-    await q.goto(invito);                                 // l'icona riapre sempre quell'indirizzo: il codice ormai usato non deve dare fastidio
+    assert.equal(await buoni(invito), "4");
+    await q.goto(invito);                                 // l'icona riapre sempre quell'indirizzo: chi è già collegato non ne consuma altri
     await vedi(q, ".hero h1[aria-label]");
+    assert.equal(await buoni(invito), "4");
     assert.deepEqual(q.errori, []);
+    // ogni icona ha la sua memoria, separata da Safari e dalle altre: la seconda che apre lo stesso invito deve entrare come la prima
+    const r = await icona();
+    await r.goto(invito);
+    await vedi(r, ".hero h1[aria-label]");
+    assert.equal(await buoni(invito), "3");
+    // iOS può riaprirla con la memoria vuota: la seconda copia del collegamento la riporta dentro senza invito
+    const io = await gettone(r);
+    await r.evaluate(() => localStorage.clear());
+    await r.goto(invito);
+    await vedi(r, ".hero h1[aria-label]");
+    assert.equal(await gettone(r), io);
+    assert.equal(await buoni(invito), "3");
+  },
+  async incolla(b) {                                      // il link si può anche incollare: in Safari porta ai passi per installarla, nell'icona collega
+    const invito = await chiedi("invito"), {defaultBrowserType, ...iPhone} = devices["iPhone 15"];
+    const appunti = p => p.addInitScript(t => Object.defineProperty(navigator, "clipboard", {get: () => ({readText: async () => t})}), " " + invito + "\n");
+    const p = await dispositivo(b, iPhone);
+    await safari(p); await appunti(p);
+    await p.goto(url);
+    await p.click("[data-do=paste]");
+    await vedi(p, "#app", /Aggiungi alla schermata Home/);
+    assert.equal(p.url(), invito, "l'icona si aggiunge con l'invito nell'indirizzo");
+    await p.click("[data-do=pair]");                      // chi non vuole installarla la usa da lì
+    await vedi(p, ".hero h1[aria-label]");
+    assert.equal(p.url(), invito, "se l'icona arriva dopo, deve trovare l'invito");
+    const q = await dispositivo(b, iPhone);
+    await q.addInitScript(() => Object.defineProperty(navigator, "standalone", {get: () => true}));
+    await appunti(q);
+    await q.goto(url);
+    await q.click("[data-do=paste]");
+    await vedi(q, ".hero h1[aria-label]");
+    assert.deepEqual([...p.errori, ...q.errori].filter(e => !/410/.test(e)), []);      // il primo biglietto lo ha già usato Safari: si passa al secondo
+  },
+  async smemorato(b) {                                    // un browser che non salva niente perderebbe il collegamento a ogni apertura: si dice subito, senza sprecare inviti
+    const invito = await chiedi("invito"), p = await dispositivo(b);
+    await p.addInitScript(() => { for (const k of ["getItem", "setItem", "removeItem"]) Storage.prototype[k] = () => { throw new DOMException("negato", "SecurityError") } });
+    await p.goto(invito);
+    await vedi(p, "#app", /non mi lascia salvare[\s\S]*cookie/);
+    assert.equal(await p.locator("[data-do=pair]").count(), 0);
+    assert.equal(await buoni(invito), "5");
   },
   async schermate(b) {                                    // ogni pagina e ogni foglio, chiaro e scuro: nessun errore, niente fuori dallo schermo
     const p = await collegato(b);
@@ -196,9 +238,9 @@ const prove = {
     for (let i = 0; i < 40 && !/"operazioni": false/.test(await scelte()); i++) await p.waitForTimeout(100);
     assert.match(await scelte(), /"operazioni": false/);
     await p.click("[data-do=test]");
-    let arrivate = [];
-    for (let i = 0; i < 80 && !arrivate.length; i++) { await p.waitForTimeout(100); arrivate = await chiedi("consegnate") }
-    assert.equal(arrivate[0].notification.title, "Funziona");
+    let titoli = [];
+    for (let i = 0; i < 80 && !titoli.includes("Funziona"); i++) { await p.waitForTimeout(100); titoli = (await chiedi("consegnate")).map(x => x.notification.title) }
+    assert.ok(titoli.includes("Funziona"), "arrivate: " + titoli);      // in mezzo possono esserci i «Dispositivo nuovo» delle altre prove
     await sql("update trading_desk.phone set sub = null where sub is not null");      // l'indirizzo è scaduto e il desk l'ha tolto: alla prima apertura se ne fa uno nuovo, senza chiedere niente
     await p.reload();
     for (let i = 0; i < 60 && await iscritti() !== "1"; i++) await p.waitForTimeout(100);
@@ -271,6 +313,7 @@ const prove = {
     await q.click(`#sheet [data-do=forget][data-a="${chi}"]`);
     await vedi(p, "#app", /Dispositivo scollegato[\s\S]*Lo ha chiesto il desk/);
     assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter(k => /link|docs/.test(k))), [], "non deve restare niente sul dispositivo");
+    assert.deepEqual(await p.evaluate(() => caches.keys()), []);
     await q.waitForTimeout(600);
     await q.click("#sheet [data-do=forget]:not([data-a])");   // e poi sé stesso
     await vedi(q, "#app", /Qui non è rimasto niente/);
@@ -302,7 +345,7 @@ const prove = {
     await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await p.waitForFunction(() => window.vecchia === undefined);
     await vedi(p, ".hero h1[aria-label]");
-    assert.deepEqual(await p.evaluate(() => caches.keys()), ["desk-2"]);
+    assert.deepEqual(await p.evaluate(async () => (await caches.keys()).filter(k => k.startsWith("desk-"))), ["desk-2"]);
   },
 };
 

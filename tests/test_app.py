@@ -24,7 +24,7 @@ from tests.test_push import Browser
 
 APP = Path(__file__).resolve().parents[1] / "app"
 SECRET = push.b64(bytes(range(32)))
-PROVE = ("abbina", "usato", "iphone", "schermate", "ostile", "grafico", "notifiche", "avviso", "rifiuto", "risveglio", "scollegata", "senza_rete", "aggiorna", "fermo", "ritira", "ferma_senza_rete", "ferma")
+PROVE = ("abbina", "usato", "iphone", "incolla", "smemorato", "schermate", "ostile", "grafico", "notifiche", "avviso", "rifiuto", "risveglio", "scollegata", "senza_rete", "aggiorna", "fermo", "ritira", "ferma_senza_rete", "ferma")
 KIND = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
 
