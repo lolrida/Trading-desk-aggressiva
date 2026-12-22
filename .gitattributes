@@ -1,0 +1,2 @@
+# copie di terzi: git non deve toccare nemmeno un a capo, altrimenti le impronte non tornano
+.claude/skills/** -text linguist-vendored

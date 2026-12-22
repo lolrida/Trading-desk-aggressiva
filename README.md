@@ -39,7 +39,7 @@ scripts/bootstrap_data.sh
 | `kill --motivo "…"` | chiude tutte le posizioni, blocca il desk e dice se ci è riuscito |
 | `rearm --motivo "…"` | sblocca dopo un kill, solo a mano e con un motivo; poi `down` e `up`. Dopo una perdita di giornata si può dal giorno dopo |
 
-Il pulsante "Ferma tutto" della dashboard fa la stessa cosa di `kill`. Anche creare il file `var/KILL` basta.
+Il pulsante "Ferma tutto" della dashboard fa la stessa cosa di `kill`: se il comando non arriva, o nessun nodo lo conferma, la pagina lo dice. Anche creare il file `var/KILL` basta.
 
 ## Sempre acceso
 
@@ -127,6 +127,28 @@ Le idee provate, comprese quelle bocciate, sono in [`config/ricerca.json`](confi
 | `desk/bridges` | ponti con gli altri strumenti |
 | `desk/monitor`, `desk/ops` | dashboard, avvisi, controllore, supervisore |
 | `var` | stato, log, registro di ogni decisione con il motivo (`var/journal`). Non finisce nel repository |
+
+## Lavorarci con Claude Code
+
+Aprendo il repository con Claude Code, [`CLAUDE.md`](CLAUDE.md) e le skill in `.claude/skills` si caricano da soli. Le skill sono fogli di istruzioni presi da altri progetti, copiati senza modifiche a una versione fissata, ognuno con la sua licenza.
+
+| Skill | Da | Quando si usa |
+|---|---|---|
+| test-driven-development, debugging-and-error-recovery, security-and-hardening, source-driven-development | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | da sola, quando serve |
+| playwright-cli | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | da sola, per provare la dashboard in un browser vero. Quando è attiva, i comandi di Playwright partono senza chiedere conferma |
+| spec-driven-development, planning-and-task-breakdown, constraint-driven-development | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | a richiesta, scrivendo `/` e il nome |
+| humanizer | [blader/humanizer](https://github.com/blader/humanizer) | a richiesta, sui testi in inglese |
+
+Altre raccolte, che al desk non servono, restano spente e si accendono per nome: Stripe, Supabase, Expo, scroll-craft, HyperFrames, OpenSEO e Google Workspace.
+
+```bash
+python3 scripts/skills.py
+```
+```bash
+python3 scripts/skills.py attiva supabase
+```
+
+`scripts/check.sh` passa tutti i controlli: codice, copie delle skill e prove.
 
 ## I 20 progetti di partenza
 
