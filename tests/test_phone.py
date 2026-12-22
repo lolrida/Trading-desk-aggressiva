@@ -436,10 +436,15 @@ def test_switched_off_on_purpose_is_not_a_silence(desk):
                 if k.c.sql("select count(*) from trading_desk.doc") == str(len(phone.PLAN)):
                     break
             assert k.c.sql("select bye from trading_desk.desk") == "f" and p.returncode is None
-            p.terminate()                                    # quello che fa il supervisore quando si spegne il desk
+            p.terminate()                                    # si spegne la macchina, o si riavvia dopo un aggiornamento: se poi non torna, il telefono lo deve sapere
             out, _ = await asyncio.wait_for(p.communicate(), 10)
-            assert (p.returncode, out.decode()) == (0, "")
-            assert k.c.sql("select bye from trading_desk.desk") == "t"
+            assert (p.returncode, out.decode()) == (0, "") and k.c.sql("select bye from trading_desk.desk") == "f"
+            p = await start()
+            await asyncio.sleep(1.5)
+            (k.d / "state/off").touch()                      # python -m desk down: lo ha voluto una persona
+            p.terminate()
+            out, _ = await asyncio.wait_for(p.communicate(), 10)
+            assert (p.returncode, out.decode()) == (0, "") and k.c.sql("select bye from trading_desk.desk") == "t"
             env = k.d / ".env"
             env.write_text(re.sub(r"(?m)^DESK_CLOUD_SECRET=.*", "DESK_CLOUD_SECRET=" + push.b64(bytes(32)), env.read_text()))
             p = await start()                                # un segreto che il ponte non conosce: si ferma e lo dice, senza insistere e senza mostrarlo

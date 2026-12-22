@@ -9,7 +9,7 @@ import pytest
 from tests import cloud
 from tests.cloud import Cloud, Refused
 
-DESK, IPHONE, MAC = "d" * 43, "i" * 43, "m" * 43
+DESK, IPHONE, MAC, MOVE = "d" * 43, "i" * 43, "m" * 43, "t" * 43
 SUB = {"endpoint": "https://web.push.apple.com/abc", "keys": {"p256dh": "x", "auth": "y"}}
 
 pytestmark = pytest.mark.skipif(cloud.BIN is None, reason="serve PostgreSQL per provare il ponte (apt install postgresql)")
@@ -25,7 +25,7 @@ def pg():
 @pytest.fixture
 def c(pg):
     """Un ponte appena installato, con il suo desk."""
-    pg.sql("delete from trading_desk.desk; delete from trading_desk.doc; delete from trading_desk.code; delete from trading_desk.command; delete from trading_desk.phone; delete from extensions.sent; "
+    pg.sql("delete from trading_desk.desk; delete from trading_desk.move; delete from trading_desk.part; delete from trading_desk.doc; delete from trading_desk.code; delete from trading_desk.command; delete from trading_desk.phone; delete from extensions.sent; "
            f"update extensions.answer set status = 201; insert into trading_desk.desk (hash) values (sha256('{DESK}'))")
     pg.rpc("sync", DESK, {"push": "CHIAVE"})
     return pg
@@ -219,10 +219,166 @@ def test_the_bridge_does_not_call_strangers(c):
     assert c.sql("select count(*) from extensions.sent") == "0"
 
 
+# ---------------------------------------------------------------------- il passaggio a un'altra macchina
+def b64(b):
+    return base64.b64encode(b).decode()
+
+
+def moving(c, ids=("aa", "bb"), token=MOVE, **k):
+    """Il desk, che gira sulla macchina «vecchia», ha preparato il codice e una copia fatta di quei pezzi."""
+    c.rpc("move", DESK, {"place": "vecchia", "hash": hashlib.sha256(token.encode()).hexdigest(), "days": 30} | k)
+    c.rpc("part", DESK, {"place": "vecchia", "parts": {x: b64(x.encode() * 3) for x in ids}})
+    return c.rpc("copy", DESK, {"place": "vecchia", "list": "elenco cifrato", "ids": list(ids)})
+
+
+def later(c, minutes):
+    """Passa del tempo."""
+    c.sql(f"update trading_desk.desk set beat = beat - interval '{minutes} minutes'; update trading_desk.move set seen = seen - interval '{minutes} minutes', expires = expires - interval '{minutes} minutes'")
+
+
+def test_one_desk_at_a_time(c):
+    """Il primo che si presenta prende il posto. Una seconda copia dello stesso desk, con lo stesso gettone, resta fuori: farebbe ogni operazione due volte."""
+    assert c.rpc("sync", DESK, {"place": "vecchia"})["asked"] is None and c.rpc("sync", DESK, {"place": "vecchia"})
+    for body in ({"place": "nuova"}, {}, {"place": None}):
+        refused(409, c.rpc, "sync", DESK, body | {"docs": {"ora": "falso"}, "bye": True})
+    moving(c)
+    for op in ("move", "have", "part", "copy", "give"):
+        refused(409, c.rpc, op, DESK, {"place": "nuova", "to": "nuova"})
+    assert c.sql("select count(*) from trading_desk.doc") == "0" and c.sql("select bye from trading_desk.desk") == "f"
+
+
+def test_the_copy_keeps_only_what_is_in_the_list(c):
+    r = moving(c)
+    assert r["at"] and c.rpc("have", DESK, {"place": "vecchia"}) == {"aa": 6, "bb": 6}
+    c.rpc("part", DESK, {"place": "vecchia", "parts": {"cc": b64(b"nuovo"), "aa": b64(b"mai riscritto")}})
+    refused(400, c.rpc, "copy", DESK, {"place": "vecchia", "list": "bugia", "ids": ["aa", "dd"]})           # manca un pezzo: resta valida la copia di prima
+    assert c.rpc("look", MOVE, {"place": "nuova"})["list"] == "elenco cifrato"
+    c.rpc("copy", DESK, {"place": "vecchia", "list": "secondo", "ids": ["aa", "cc"]})
+    assert c.rpc("have", DESK, {"place": "vecchia"}) == {"aa": 6, "cc": 5}
+    assert c.rpc("fetch", MOVE, {"ids": ["aa", "bb", "cc"]}) == {"aa": b64(b"aaaaaa"), "cc": b64(b"nuovo")}
+    s = c.rpc("move", DESK, {"place": "vecchia"})
+    assert s["list"] == "secondo" and s["parts"] == 2 and s["bytes"] == 11 and s["asked"] is None and s["expires"] > s["at"]
+
+
+def test_the_code_opens_nothing_else(c):
+    join(c)
+    refused(401, c.rpc, "look", MOVE, {"place": "nuova"})                              # prima che il desk lo prepari non esiste
+    moving(c)
+    for op in ("sync", "view", "stop", "code", "phones", "forget", "device", "give", "copy", "part", "move"):
+        refused(400, c.rpc, op, MOVE, {"place": "nuova", "to": "nuova"})
+    for token in (IPHONE, "x" * 43):                                                    # e un telefono non può portarsi via il desk
+        for op in ("look", "take", "fetch", "say", "have", "give"):
+            with pytest.raises(Refused):
+                c.rpc(op, token, {"place": "nuova", "ids": ["aa"]})
+    assert MOVE not in c.sql("select json_agg(x) from trading_desk.move x")
+    moving(c, ("cc",), "u" * 43)                                                       # un codice nuovo: quello di prima, con la sua copia, non vale più
+    refused(401, c.rpc, "look", MOVE, {"place": "nuova"})
+    assert c.rpc("have", DESK, {"place": "vecchia"}) == {"cc": 6}
+    c.rpc("move", DESK, {"place": "vecchia", "hash": hashlib.sha256(b"u" * 43).hexdigest(), "days": 60})     # rinnovarlo non butta via niente
+    assert c.rpc("move", DESK, {"place": "vecchia"})["parts"] == 1
+    assert c.rpc("move", DESK, {"place": "vecchia", "off": True}) is None and c.sql("select count(*) from trading_desk.part") == "0"
+    refused(401, c.rpc, "look", "u" * 43, {"place": "nuova"})
+
+
+def test_a_working_desk_hands_itself_over(c):
+    moving(c)
+    c.rpc("sync", DESK, {"place": "vecchia"})
+    s = c.rpc("look", MOVE, {"place": "nuova"})
+    assert not s["mine"] and s["now"] - s["beat"] < 5 and c.rpc("sync", DESK, {"place": "vecchia"})["asked"] is None       # guardare non è chiedere
+    refused(409, c.rpc, "take", MOVE, {"place": "nuova"})                              # il desk c'è: non glielo si strappa di mano
+    c.rpc("look", MOVE, {"place": "nuova", "ready": True})
+    c.rpc("look", MOVE, {"place": "terza", "ready": True})                             # chi arriva dopo aspetta il suo turno
+    assert c.rpc("sync", DESK, {"place": "vecchia"})["asked"] == "nuova"
+    c.rpc("sync", DESK, {"place": "vecchia", "bye": True})                             # si ferma per l'ultima copia: finché manda pezzi è vivo
+    later(c, 2.5)
+    c.rpc("part", DESK, {"place": "vecchia", "final": True, "parts": {"cc": b64(b"c")}})
+    later(c, 2.5)
+    refused(409, c.rpc, "take", MOVE, {"place": "nuova"})
+    c.rpc("copy", DESK, {"place": "vecchia", "final": True, "list": "ultimo", "ids": ["aa", "cc"]})
+    given = c.rpc("give", DESK, {"place": "vecchia", "to": "nuova"})["now"]
+    s = c.rpc("look", MOVE, {"place": "nuova", "ready": True})
+    assert s["mine"] and s["list"] == "ultimo" and not c.rpc("look", MOVE, {"place": "vecchia"})["mine"]
+    refused(409, c.rpc, "sync", DESK, {"place": "vecchia"})                            # da qui in poi il vecchio è fuori
+    r = c.rpc("sync", DESK, {"place": "nuova"})
+    assert r["asked"] is None and c.rpc("look", MOVE, {"place": "vecchia"})["beat"] >= given
+    assert c.rpc("have", DESK, {"place": "nuova"}) == {"aa": 6, "cc": 1}               # la copia resta: serve se anche questa macchina sparisce
+
+
+def test_a_waiting_machine_that_dies_is_forgotten(c):
+    moving(c)
+    c.rpc("look", MOVE, {"place": "nuova", "ready": True})
+    later(c, 1.1)
+    assert c.rpc("sync", DESK, {"place": "vecchia"})["asked"] is None                  # il desk non si ferma per chi non c'è più
+    c.rpc("look", MOVE, {"place": "terza", "ready": True})
+    assert c.rpc("sync", DESK, {"place": "vecchia"})["asked"] == "terza"
+
+
+def test_a_silent_desk_can_be_replaced(c):
+    me = join(c)["view"]["me"]["id"]
+    moving(c)
+    c.rpc("sync", DESK, {"place": "vecchia", "wills": [will(me)]})
+    later(c, 2)
+    refused(409, c.rpc, "take", MOVE, {"place": "nuova"})
+    later(c, 2)
+    assert c.rpc("take", MOVE, {"place": "nuova"})["mine"] and c.rpc("take", MOVE, {"place": "nuova"})["mine"]
+    refused(409, c.rpc, "take", MOVE, {"place": "terza"})                              # il posto è appena stato preso
+    refused(409, c.rpc, "take", MOVE, {})
+    refused(409, c.rpc, "sync", DESK, {"place": "vecchia"})                            # si era solo addormentato: al risveglio trova il posto occupato
+    refused(409, c.rpc, "take", DESK, {"place": "vecchia"})
+    assert silent(c) == 1                                                              # e se la macchina nuova non parte, il telefono lo viene a sapere
+    c.rpc("take", DESK, {"place": "vecchia"})                                          # e la vecchia può riprendersi il posto, anche senza codice
+    assert c.rpc("sync", DESK, {"place": "vecchia"})["told"]
+
+
+def test_the_code_lasts_as_long_as_the_desk_keeps_the_copy_fresh(c):
+    moving(c)
+    later(c, 29 * 1440)
+    s = c.rpc("move", DESK, {"place": "vecchia", "days": 30})
+    assert s["expires"] - s["now"] > 29.9 * 86400 and s["list"] == "elenco cifrato"
+    s = c.rpc("move", DESK, {"place": "vecchia", "at": s["at"]})
+    assert s["list"] is None and s["at"]                                                # l'elenco si manda solo a chi non ce l'ha: il traffico del progetto ha un tetto
+    assert c.rpc("move", DESK, {"place": "vecchia", "at": s["at"] - 1})["list"] == "elenco cifrato"
+    c.rpc("move", DESK, {"place": "vecchia", "off": True})
+    assert c.rpc("move", DESK, {"place": "vecchia", "days": 30}) is None                # annullato è annullato: rinnovarlo non lo fa rinascere
+    for op in ("have", "part", "copy", "give"):                                         # e una copia che era a metà non lascia pezzi che nessuno butterebbe
+        refused(404, c.rpc, op, DESK, {"place": "vecchia", "parts": {"aa": b64(b"a")}, "ids": [], "list": "x", "to": "nuova"})
+    assert c.sql("select count(*) from trading_desk.part") == "0"
+
+
+def test_the_code_expires_and_leaves_nothing(c):
+    moving(c)
+    later(c, 31 * 1440)
+    refused(401, c.rpc, "look", MOVE, {"place": "nuova"})
+    c.sql("select trading_desk.watch()")
+    assert c.sql("select (select count(*) from trading_desk.move) + (select count(*) from trading_desk.part)") == "0"
+
+
+def test_the_new_machine_tells_how_it_is_going(c):
+    moving(c)
+    for k in range(70):
+        c.rpc("say", MOVE, {"text": f"passo {k} " + "x" * 400})
+    said = c.rpc("move", DESK, {"place": "vecchia"})["said"]
+    assert len(said) == 60 and said[-1][1].startswith("passo 69 ") and len(said[-1][1]) == 300 and said[0][1].startswith("passo 10 ")
+
+
+def test_the_copy_does_not_fill_the_project_next_door(c):
+    """Sullo stesso database vive un altro progetto: se lo spazio sta finendo si rinuncia alla copia, non a lui."""
+    moving(c)
+    c.sql("create or replace function trading_desk.room() returns boolean language sql as 'select false'")
+    try:
+        refused(507, c.rpc, "part", DESK, {"place": "vecchia", "parts": {"dd": b64(b"d")}})
+        assert c.rpc("have", DESK, {"place": "vecchia"}) == {"aa": 6, "bb": 6}
+    finally:
+        c.apply()
+    assert c.sql("select trading_desk.room()") == "t"
+
+
 # ---------------------------------------------------------------------- installazione
 def test_the_file_can_be_applied_again(c):
     join(c)
-    c.rpc("sync", DESK, {"docs": {"ora": "A"}})
+    moving(c)
+    c.rpc("sync", DESK, {"place": "vecchia", "docs": {"ora": "A"}})
     c.apply()
     assert c.rpc("view", IPHONE)["docs"]["ora"][1] == "A" and c.sql("select count(*) from cron.job") == "1"
+    assert c.rpc("look", MOVE, {"place": "nuova"})["list"] == "elenco cifrato" and c.rpc("sync", DESK, {"place": "vecchia"})
     refused(401, c.rpc, "view", "x" * 43, {})

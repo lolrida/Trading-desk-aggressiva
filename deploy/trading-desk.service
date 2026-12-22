@@ -1,4 +1,4 @@
-# Servizio systemd: il desk riparte da solo dopo un errore o un riavvio del server.
+# Servizio systemd: il desk riparte da solo dopo un errore o un riavvio. Se lo ferma una persona (python -m desk down) resta fermo.
 # Installazione: vedi README, sezione "Sempre acceso". %h è la cartella personale di chi lo installa.
 [Unit]
 Description=Trading desk (solo paper)
@@ -8,8 +8,10 @@ Wants=network-online.target
 [Service]
 WorkingDirectory=%h/trading-desk
 ExecStart=%h/trading-desk/envs/desk/bin/python -m desk up
-Restart=always
+Restart=on-failure
 RestartSec=10
+# 4: il desk si è spostato su un'altra macchina
+SuccessExitStatus=4
 # il desk chiude da solo i nodi e salva lo stato: gli serve qualche secondo
 TimeoutStopSec=40
 KillMode=mixed

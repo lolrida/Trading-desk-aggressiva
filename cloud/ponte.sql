@@ -4,6 +4,7 @@
 -- senza un gettone valido non dice e non fa niente, e dei gettoni qui resta solo l'impronta.
 -- I dati del desk arrivano già cifrati: la chiave ce l'hanno solo il desk e i dispositivi abbinati.
 -- Dal telefono il desk si può soltanto fermare. Non esiste un comando per farlo ripartire né per mandare ordini.
+-- Da qui passa anche la copia con cui il desk si sposta su un'altra macchina: cifrata, la apre solo chi ha il suo codice.
 --
 -- Si può rilanciare quando cambia, senza perdere niente. Per togliere tutto:
 --   select cron.unschedule('trading-desk');
@@ -25,6 +26,7 @@ create table if not exists trading_desk.desk (
   told  timestamptz,                                       -- quando i dispositivi sono stati avvisati del silenzio
   rev   bigint not null default 1                          -- cresce quando cambia un dispositivo
 );
+alter table trading_desk.desk add column if not exists place text;      -- la macchina su cui gira: due insieme farebbero ogni operazione due volte
 create table if not exists trading_desk.doc (
   name  text primary key,
   v     bigint not null,
@@ -62,12 +64,29 @@ create table if not exists trading_desk.will (             -- «il desk non dà 
   tries   integer not null default 0,
   done    boolean not null default false
 );
+create table if not exists trading_desk.move (             -- il passaggio a un'altra macchina: chi ha il codice può prendere il posto del desk
+  one     boolean primary key default true check (one),
+  hash    bytea not null,                                  -- impronta del gettone che si ricava dal codice
+  expires timestamptz not null,
+  list    text,                                            -- l'elenco dei file della copia, cifrato come i pezzi
+  at      timestamptz,                                     -- di quando è la copia
+  asked   text,                                            -- la macchina nuova, quando è pronta e aspetta
+  seen    timestamptz,                                     -- l'ultima volta che l'ha chiesto
+  said    jsonb not null default '[]'                      -- a che punto è l'installazione, riga per riga
+);
+create table if not exists trading_desk.part (             -- i pezzi della copia: quelli che non cambiano non si rimandano
+  id    bytea primary key,
+  body  bytea not null
+);
+alter table trading_desk.part alter column body set storage external;   -- sono cifrati: provare a comprimerli è tempo perso
 alter table trading_desk.desk enable row level security;
 alter table trading_desk.doc enable row level security;
 alter table trading_desk.code enable row level security;
 alter table trading_desk.phone enable row level security;
 alter table trading_desk.command enable row level security;
 alter table trading_desk.will enable row level security;
+alter table trading_desk.move enable row level security;
+alter table trading_desk.part enable row level security;
 
 create or replace function trading_desk.ts(t timestamptz) returns numeric
 language sql immutable set search_path = '' as $$ select round(extract(epoch from t), 3) $$;
@@ -79,6 +98,93 @@ language sql immutable set search_path = '' as $$
 
 create or replace function trading_desk.fail(status integer, why text) returns void
 language plpgsql set search_path = '' as $$ begin raise exception using errcode = 'PT' || status, message = why; end $$;
+
+-- Nel progetto può vivere anche altro, e il piano gratuito ha mezzo gigabyte in tutto: se lo spazio finisce, a rinunciare è la copia del desk.
+create or replace function trading_desk.room() returns boolean
+language sql set search_path = '' as $$ select pg_catalog.pg_database_size(pg_catalog.current_database()) < 400000000 $$;
+
+-- La copia che serve per spostarsi, dalla parte del desk.
+create or replace function trading_desk.pack(op text, body jsonb) returns json
+language plpgsql set search_path = '' as $$
+declare
+  t timestamptz := clock_timestamp();
+begin
+  if (body->>'final')::boolean then                        -- è fermo per l'ultima copia: finché manda pezzi è vivo, e se si pianta a metà il telefono lo deve sapere
+    update trading_desk.desk set beat = t, bye = false where one;
+  end if;
+  if op = 'move' then
+    if body ? 'off' or body ? 'hash' and not exists (select from trading_desk.move where hash = decode(pack.body->>'hash', 'hex')) then
+      truncate trading_desk.part;                          -- con un codice nuovo la copia di prima non si potrebbe più aprire
+      delete from trading_desk.move where true;
+    end if;
+    if body ? 'hash' then
+      insert into trading_desk.move (hash, expires) values (decode(body->>'hash', 'hex'), t) on conflict (one) do nothing;
+    end if;
+    if body ? 'days' then                                  -- vale finché il desk lo rinnova. Uno annullato non rinasce
+      update trading_desk.move set expires = t + least((pack.body->>'days')::integer, 90) * interval '1 day' where one;
+    end if;
+    return coalesce((select json_build_object('now', trading_desk.ts(t), 'expires', trading_desk.ts(expires), 'at', trading_desk.ts(at), 'said', said,
+      'list', case when trading_desk.ts(at) is distinct from (pack.body->>'at')::numeric then list end,
+      'asked', case when seen > t - interval '1 minute' then asked end, 'parts', (select count(*) from trading_desk.part),
+      'bytes', (select coalesce(sum(length(x.body)), 0) from trading_desk.part x), 'db', pg_catalog.pg_database_size(pg_catalog.current_database())) from trading_desk.move), 'null');
+  end if;
+  if not exists (select from trading_desk.move) then perform trading_desk.fail(404, 'nessun trasloco preparato'); end if;
+  if op = 'have' then
+    return (select coalesce(json_object_agg(encode(id, 'hex'), length(x.body)), '{}') from trading_desk.part x);
+  elsif op = 'part' then
+    if not trading_desk.room() then perform trading_desk.fail(507, 'sul ponte lo spazio sta finendo'); end if;
+    insert into trading_desk.part select decode(key, 'hex'), decode(value, 'base64') from jsonb_each_text(body->'parts') on conflict do nothing;
+  elsif op = 'copy' then
+    if exists (select from jsonb_array_elements_text(body->'ids') x where not exists (select from trading_desk.part where id = decode(x, 'hex'))) then
+      perform trading_desk.fail(400, 'alla copia mancano dei pezzi');
+    end if;
+    update trading_desk.move set list = pack.body->>'list', at = t where one;
+    delete from trading_desk.part where id not in (select decode(x, 'hex') from jsonb_array_elements_text(pack.body->'ids') x);
+  else                                                     -- give: da qui in poi il desk è l'altra macchina
+    if coalesce(body->>'to', '') = '' then perform trading_desk.fail(400, 'a chi?'); end if;
+    update trading_desk.desk set place = pack.body->>'to', beat = t - interval '10 seconds', bye = false      -- dieci secondi fa: così il primo segno di vita dell'altra si registra subito
+      where place = pack.body->>'place';
+  end if;
+  return json_build_object('now', trading_desk.ts(t), 'at', (select trading_desk.ts(at) from trading_desk.move));
+end $$;
+
+-- Prendere il posto di un desk che tace da più di tre minuti: si riparte dalla sua ultima copia. A uno che lavora non si può togliere.
+create or replace function trading_desk.take(me text) returns void
+language plpgsql set search_path = '' as $$
+begin
+  update trading_desk.desk set place = me, beat = clock_timestamp(), bye = false
+    where place is distinct from me and me is not null and (beat is null or beat < clock_timestamp() - interval '3 minutes');
+  if not exists (select from trading_desk.desk where place = me) then perform trading_desk.fail(409, 'il desk è ancora in funzione'); end if;
+end $$;
+
+-- Quello che può chiedere la macchina nuova, con il gettone che si ricava dal codice.
+create or replace function trading_desk.from_new(op text, body jsonb) returns json
+language plpgsql set search_path = '' as $$
+declare
+  t  timestamptz := clock_timestamp();
+  me text := body->>'place';
+  d  trading_desk.desk;
+begin
+  if op = 'fetch' then
+    return (select coalesce(json_object_agg(encode(id, 'hex'), translate(encode(x.body, 'base64'), E'\n', '')), '{}') from trading_desk.part x
+            where id in (select decode(i, 'hex') from jsonb_array_elements_text(from_new.body->'ids') i));
+  elsif op = 'say' then
+    update trading_desk.move set said = (select jsonb_agg(v order by n) from (
+      select v, n from jsonb_array_elements(said || jsonb_build_array(jsonb_build_array(trading_desk.ts(t), left(from_new.body->>'text', 300)))) with ordinality x(v, n) order by n desc limit 60) z) where one;
+    return json_build_object('ok', true);
+  elsif op = 'look' then
+    if (body->>'ready')::boolean and me is not null then   -- la richiesta vale un minuto: il desk non si ferma per una macchina che non c'è più
+      update trading_desk.move set asked = me, seen = t where asked is null or asked = me or seen < t - interval '1 minute';
+    end if;
+  elsif op = 'take' then
+    perform trading_desk.take(me);
+  else
+    perform trading_desk.fail(400, 'richiesta sconosciuta');
+  end if;
+  select * into d from trading_desk.desk;
+  return (select json_build_object('now', trading_desk.ts(t), 'beat', trading_desk.ts(d.beat), 'mine', coalesce(d.place = me, false), 'at', trading_desk.ts(at),
+    'list', case when trading_desk.ts(at) is distinct from (from_new.body->>'at')::numeric then list end) from trading_desk.move);
+end $$;
 
 -- Quello che può chiedere il desk.
 create or replace function trading_desk.from_desk(op text, body jsonb) returns json
@@ -99,9 +205,17 @@ begin
     return json_build_object('ok', true);
   elsif op = 'phones' then
     return (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'sub', sub, 'prefs', prefs, 'seen', trading_desk.ts(seen)) order by born), '[]') from trading_desk.phone);
-  elsif op <> 'sync' then
+  elsif op = 'take' then
+    perform trading_desk.take(body->>'place');
+    return json_build_object('ok', true);
+  elsif op not in ('sync', 'move', 'have', 'part', 'copy', 'give') then
     perform trading_desk.fail(400, 'richiesta sconosciuta');
   end if;
+  update trading_desk.desk set place = from_desk.body->>'place' where place is null and from_desk.body->>'place' is not null;       -- il primo che si presenta
+  if exists (select from trading_desk.desk where place is distinct from from_desk.body->>'place') then
+    perform trading_desk.fail(409, 'il desk si è spostato su un''altra macchina');
+  end if;
+  if op <> 'sync' then return trading_desk.pack(op, body); end if;
 
   if body ? 'docs' then
     insert into trading_desk.doc select key, (trading_desk.ts(t) * 1000)::bigint, value from jsonb_each_text(body->'docs')
@@ -134,6 +248,7 @@ begin
   select rev into r from trading_desk.desk;
   return json_build_object('now', trading_desk.ts(t), 'beat', trading_desk.ts(was.beat), 'told', trading_desk.ts(was.told), 'rev', r,
     'watch', exists (select from trading_desk.phone where seen > t - interval '15 seconds'),
+    'asked', (select asked from trading_desk.move where seen > t - interval '1 minute' and asked is distinct from was.place),
     'seen', (select coalesce(json_object_agg(id, trading_desk.ts(seen)), '{}') from trading_desk.phone),
     'commands', (select coalesce(json_agg(json_build_object('id', id, 'kind', kind, 'phone', phone, 'name', name, 'at', trading_desk.ts(at)) order by id), '[]')
                  from trading_desk.command where taken is null),
@@ -208,13 +323,14 @@ begin
   if exists (select from trading_desk.desk where hash = h) then return trading_desk.from_desk(op, body); end if;
   if pg_column_size(body) > 16384 or length(token) < 40 then perform trading_desk.fail(400, 'richiesta non valida'); end if;
   if op = 'pair' then return trading_desk.pair(h, body); end if;
+  if exists (select from trading_desk.move where hash = h and expires > now()) then return trading_desk.from_new(op, body); end if;
   select * into p from trading_desk.phone where hash = h;
   if not found then perform trading_desk.fail(401, 'gettone non valido'); end if;
   return trading_desk.from_phone(p, op, body);
 end $$;
-comment on function public.trading_desk is 'Unica porta del ponte fra il trading desk e il telefono. Chiunque può chiamarla, ma senza un gettone valido risponde solo con un errore';
+comment on function public.trading_desk is 'Unica porta del ponte fra il trading desk, il telefono e la macchina su cui si sposta. Chiunque può chiamarla, ma senza un gettone valido risponde solo con un errore';
 
--- Ogni minuto: se il desk tace da più di tre, partono le notifiche che lui stesso ha lasciato pronte.
+-- Ogni minuto: se il desk tace da più di tre, partono le notifiche che lui stesso ha lasciato pronte. Una copia scaduta si butta.
 create or replace function trading_desk.watch() returns integer
 language plpgsql set search_path = '' as $$
 declare
@@ -225,6 +341,10 @@ begin
   update trading_desk.desk set told = now() where told is null and not bye and beat < now() - interval '3 minutes';
   if extract(minute from now()) = 0 then
     delete from cron.job_run_details where jobid in (select jobid from cron.job where jobname = 'trading-desk') and end_time < now() - interval '1 day';
+  end if;
+  if exists (select from trading_desk.move where expires < now()) then
+    truncate trading_desk.part;
+    delete from trading_desk.move where true;
   end if;
   if not exists (select from trading_desk.desk where told is not null) then return 0; end if;
   perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '8000');

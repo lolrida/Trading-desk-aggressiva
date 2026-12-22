@@ -28,6 +28,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ..core.env import ENV, dotenv
 from ..core.journal import Tail
 from ..data.net import PROXY, ssl_ctx
+from ..ops import place
 from . import alerts, names, push
 from .alerts import Alerts, app
 
@@ -57,6 +58,27 @@ def box(key: bytes, name: str, raw: bytes) -> str:
     return base64.b64encode(iv + AESGCM(key).encrypt(iv, raw, name.encode())).decode()
 
 
+def ref(url: str) -> str:
+    """L'indirizzo del ponte dentro un codice: di un progetto Supabase basta il nome."""
+    m = re.fullmatch(r"https://([a-z0-9]+)\.supabase\.co", url)
+    return m[1] if m else "~" + push.b64(url.encode())
+
+
+async def rpc(url: str, key: str, token: str, op: str, body: dict, most: float = 12) -> dict:
+    """Una chiamata alla porta del ponte."""
+    proxy = None if url.startswith("http://127.0.0.1") else PROXY
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=most), connector=aiohttp.TCPConnector(ssl=ssl_ctx())) as s, \
+            s.post(f"{url}/rest/v1/rpc/trading_desk", json={"op": op, "token": token, "body": body}, headers={"apikey": key}, proxy=proxy) as r:
+        t = await r.text()
+        if r.status >= 300:
+            try:
+                t = json.loads(t)["message"]
+            except (ValueError, KeyError, TypeError):
+                t = "risposta non riconosciuta"
+            raise Refused(r.status, t)
+        return json.loads(t)
+
+
 class Bridge:
     """Le chiamate all'unica porta del ponte. Il segreto non esce mai: il gettone e la chiave dei dati ne sono ricavati."""
 
@@ -68,22 +90,11 @@ class Bridge:
         return box(self.data, name, gzip.compress(raw, 6))
 
     async def call(self, op: str, body: dict, most: float = 12) -> dict:
-        proxy = None if self.url.startswith("http://127.0.0.1") else PROXY
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=most), connector=aiohttp.TCPConnector(ssl=ssl_ctx())) as s, \
-                s.post(f"{self.url}/rest/v1/rpc/trading_desk", json={"op": op, "token": self.token, "body": body}, headers={"apikey": self.key}, proxy=proxy) as r:
-            t = await r.text()
-            if r.status >= 300:
-                try:
-                    t = json.loads(t)["message"]
-                except (ValueError, KeyError, TypeError):
-                    t = "risposta non riconosciuta"
-                raise Refused(r.status, t)
-            return json.loads(t)
+        return await rpc(self.url, self.key, self.token, op, body, most)
 
     def link(self, code: str) -> str:
         """Quello che serve a un dispositivo per collegarsi: indirizzo e codice. Usato o scaduto il codice, il link non apre più niente."""
-        m = re.fullmatch(r"https://([a-z0-9]+)\.supabase\.co", self.url)
-        return f"{app()}?c=" + ".".join((m[1] if m else "~" + push.b64(self.url.encode()), self.key, code))
+        return f"{app()}?c=" + ".".join((ref(self.url), self.key, code))
 
 
 # ---------------------------------------------------------------------- documenti
@@ -218,8 +229,8 @@ def notices(n: int = 120) -> list[list]:
 
 # ---------------------------------------------------------------------- il collegamento
 class Phone:
-    def __init__(self, bridge: Bridge, al: Alerts, var: Path = VAR, port: int | None = None) -> None:
-        self.b, self.al, self.var = bridge, al, var
+    def __init__(self, bridge: Bridge, al: Alerts, var: Path | None = None, port: int | None = None) -> None:
+        self.b, self.al, self.var = bridge, al, (var := var or VAR)
         self.home = f"http://127.0.0.1:{port or os.environ.get('DESK_PORT', 8787)}"
         self.log, self.trades = Log(Tail(var / "journal", back=6_000_000)), Trades()
         self.sent: dict[str, tuple[float, str]] = {}         # documento: (quando è partito, impronta)
@@ -230,6 +241,8 @@ class Phone:
         self.dead: set[str] = set()                          # indirizzi scaduti, da togliere dal ponte
         self.state: dict | None = None
         self.tick = self.born = time.time()
+        self.asked = False                                   # una macchina nuova aspetta che il desk le si consegni
+        self.stay = float(os.environ.get("DESK_STAY") or 0)  # l'ultima consegna è fallita: fino a quest'ora non si riprova
         self.gap = 0.0                                       # la pausa più lunga fra due giri: se è grande, a dormire era la macchina e non la rete
 
     async def local(self, path: str):
@@ -298,7 +311,7 @@ class Phone:
             self.al.send(text, topic="operazioni", title=title, dedup=0, wide=False)
 
         docs = await self.docs(now)
-        body: dict = {"rev": self.rev, "push": push.public(push.key(self.b.secret)), "docs": {k: v[1] for k, v in docs.items()}, "taken": list(self.taken)}
+        body: dict = {"place": place.here(self.var), "rev": self.rev, "push": push.public(push.key(self.b.secret)), "docs": {k: v[1] for k, v in docs.items()}, "taken": list(self.taken)}
         self.dead |= alerts.expired()
         if gone := [p["sub"]["endpoint"] for p in self.phones if p["sub"] and alerts.mark(p) in self.dead]:
             body["gone"] = gone                              # così il telefono, alla prossima apertura, se ne fa dare uno nuovo
@@ -310,11 +323,24 @@ class Phone:
             self.wills_at = now
         for k in body["taken"]:
             self.taken.pop(k, None)
-        self.obey(r, set(body["taken"]))
+        self.asked = bool(r.get("asked")) and now > self.stay and (self.var / "state/move.json").exists()
+        self.obey(r, set(body["taken"]), self.landed())
         self.gap = 0.0
         return 0.0 if self.taken else FAST if self.watch else SLOW
 
-    def obey(self, r: dict, done: set[str]) -> None:
+    def landed(self) -> bool:
+        """La prima volta che il desk parla dalla macchina su cui si è spostato, lo dice."""
+        f = self.var / "state/arrived.json"
+        x = place.read(f)
+        if not x or x.get("told"):
+            return False
+        place.write(f, x | {"told": True})
+        self.al.send("Da adesso gira sulla macchina nuova, con le stesse posizioni e la stessa storia." if x["how"] == "consegna" else
+                     f"La macchina di prima non rispondeva: è ripartito su quella nuova dall'ultima copia, delle {time.strftime('%H:%M del %d/%m', time.gmtime(x['at']))} UTC.",
+                     topic="silenzio", title="Il desk si è spostato", dedup=0)
+        return True
+
+    def obey(self, r: dict, done: set[str], new: bool = False) -> None:
         if r["phones"] is not None:                          # un dispositivo in più, in meno o con altre scelte
             for p in r["phones"] if self.known is not None else []:
                 if p["id"] not in self.known:                # l'invito vale più volte: se lo usa qualcun altro, si deve sapere
@@ -324,7 +350,7 @@ class Phone:
         if self.watch != r["watch"]:
             self.watch = r["watch"]
         self.save(r["seen"], force=r["phones"] is not None)
-        if r["told"]:
+        if r["told"] and not new:
             t, awake = names.span(r["now"] - r["beat"]), self.born < r["beat"] and self.gap < 90
             self.al.send(f"Per {t} è mancato solo il collegamento: il desk ha continuato a lavorare." if awake else f"È rimasto fermo {t}. In quel tempo stop e kill-switch non potevano agire.",
                          topic="silenzio", title="Il desk è di nuovo raggiungibile" if awake else "Il desk è tornato in funzione", dedup=0, wide=False)
@@ -370,8 +396,8 @@ def remembered() -> set[str] | None:
 
 
 # ---------------------------------------------------------------------- comandi da terminale
-def bridge() -> Bridge | None:
-    e = dotenv(only=NEEDS)
+def bridge(env: Path | None = None) -> Bridge | None:
+    e = dotenv(env, NEEDS)
     return Bridge(*(e[k] for k in NEEDS)) if all(k in e for k in NEEDS) else None
 
 
@@ -401,7 +427,7 @@ def prepare(url: str, key: str, env: Path) -> str:
     env.chmod(0o600)
     env.write_text("\n".join([*lines, *(f"{k}={v}" for k, v in zip(NEEDS, (url.rstrip("/"), key, secret)))]) + "\n")
     h = hashlib.sha256(Bridge(url, key, secret).token.encode()).hexdigest()
-    return f"insert into trading_desk.desk (hash) values ('\\x{h}') on conflict (one) do update set hash = excluded.hash;"
+    return f"insert into trading_desk.desk (hash) values ('\\x{h}') on conflict (one) do update set hash = excluded.hash, place = null;"
 
 
 def command(setup: list[str] | None, show: bool, drop: str | None, test: bool) -> int:
@@ -457,7 +483,7 @@ async def run() -> int:
     if b is None:
         print("mancano le chiavi del ponte: vedi README, «L'app sul telefono»")
         return 2
-    p, stop, fails = Phone(b, Alerts()), asyncio.Event(), 0
+    p, stop, fails, code = Phone(b, Alerts()), asyncio.Event(), 0, 0
     for s in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(s, stop.set)
     while not stop.is_set():
@@ -466,6 +492,10 @@ async def run() -> int:
             if fails:
                 print(f"{time.strftime('%F %T')} di nuovo collegato dopo {fails} tentativi", flush=True)
             fails = 0
+            if p.asked:
+                print(f"{time.strftime('%F %T')} una macchina nuova è pronta: il desk si ferma e le si consegna", flush=True)
+                code = place.GIVE
+                break
         except (aiohttp.ClientError, TimeoutError, OSError, Refused, ValueError) as e:
             fails += 1
             wait = min(30.0, 2.0 ** min(fails, 5))
@@ -473,15 +503,18 @@ async def run() -> int:
                 print(f"{time.strftime('%F %T')} il ponte non risponde ({type(e).__name__}{f' {e}' if isinstance(e, Refused) else ''}), tentativo {fails}", flush=True)
             if isinstance(e, Refused) and e.status == 401:
                 return 3                                     # gettone rifiutato: il supervisore riprova dopo un'ora, o appena cambia .env
+            if isinstance(e, Refused) and e.status == 409:
+                return place.MOVED                           # il posto è di un'altra macchina: si esce senza salutare, il saluto spetta a lei
         try:
             await asyncio.wait_for(stop.wait(), wait)
         except TimeoutError:
             pass
+    off = (p.var / "state/off").exists()                     # lo ha spento una persona: nessun allarme. Se invece si riavvia la macchina e lui non torna, l'allarme deve partire
     try:
-        await b.call("sync", {"rev": p.rev, "bye": True, "taken": list(p.taken)}, most=4)      # spento apposta: nessun allarme
+        await b.call("sync", {"place": place.here(p.var), "rev": p.rev, "bye": off, "taken": list(p.taken)}, most=4)
     except (aiohttp.ClientError, TimeoutError, OSError, Refused, ValueError):
         pass
-    return 0
+    return code
 
 
 if __name__ == "__main__":

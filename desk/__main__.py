@@ -6,6 +6,8 @@
   python -m desk kill --motivo "..."         chiude tutto e blocca, subito
   python -m desk rearm --motivo "..."        riarma dopo un kill (almeno 10 caratteri di motivo)
   python -m desk telefono                    link e codice QR per mettere l'app su un telefono
+  python -m desk trasloco                    prepara il desk a spostarsi su un'altra macchina e dà il codice
+  python -m desk arriva                      sulla macchina nuova: riceve il desk
   python -m desk go-live                     autorizzazione scritta a operare con denaro reale
 """
 from __future__ import annotations
@@ -102,12 +104,22 @@ def main() -> int:
     g.add_argument("--elenco", action="store_true", help="i dispositivi abbinati")
     g.add_argument("--scollega", metavar="NOME", help="toglie un dispositivo")
     g.add_argument("--prova", action="store_true", help="manda una notifica di prova a tutti")
+    v = sub.add_parser("trasloco", help="sposta il desk su un'altra macchina: senza opzioni prepara la copia e dà il codice")
+    g = v.add_mutually_exclusive_group()
+    g.add_argument("--stato", action="store_true", help="a che punto è")
+    g.add_argument("--annulla", action="store_true", help="il codice non vale più, e la copia sul ponte si cancella")
+    r = sub.add_parser("arriva", help="su una macchina nuova: riceve il desk. Il codice si incolla quando lo chiede")
+    r.add_argument("--sostituisci", action="store_true", help="anche se qui c'è già un desk: la sua storia si mette da parte")
     sub.add_parser("go-live")
     a = ap.parse_args()
     from .core.killswitch import KillSwitch
+    from .ops import place
+    if a.cmd not in ("arriva", "go-live") and (gone := place.farewell(ROOT / "var")):
+        print(gone)                                          # soprattutto per kill: un blocco chiesto alla macchina sbagliata non deve sembrare riuscito
+        return place.MOVED
     if a.cmd == "up":
         from .ops.supervisor import run
-        run(a.only)
+        return run(a.only)
     elif a.cmd == "down":
         from .ops.supervisor import down
         print("fermato" if down() else "non era in funzione")
@@ -135,6 +147,12 @@ def main() -> int:
     elif a.cmd == "telefono":
         from .monitor.phone import command
         return command(a.prepara, a.elenco, a.scollega, a.prova)
+    elif a.cmd == "trasloco":
+        from .ops.move import command as move
+        return move(a.stato, a.annulla)
+    elif a.cmd == "arriva":
+        from .ops.move import receive
+        return receive(a.sostituisci)
     elif a.cmd == "go-live":
         from .core.gate import LiveNotAuthorized, authorize_interactive
         try:

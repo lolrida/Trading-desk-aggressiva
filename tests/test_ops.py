@@ -3,7 +3,9 @@ import asyncio
 import json
 import os
 import signal
+import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -288,6 +290,27 @@ def test_supervisor_restarts_and_stops(tmp_path, monkeypatch, capsys):
             signal.signal(s, h)
     assert sv[0].starts >= 2 and sv[0].wait >= 2 and sv[1].starts == 1 and sv[1].p.poll() is not None
     assert not (tmp_path / "state/s.pid").exists() and "codice 3" in capsys.readouterr().out
+
+
+def test_only_a_person_switches_the_desk_off(tmp_path, monkeypatch):
+    """Dal segno lasciato da «down» il collegamento al telefono capisce che non è un guasto. Alla riaccensione il segno sparisce."""
+    for k, v in {"VAR": tmp_path, "LOGS": tmp_path / "logs", "PID": tmp_path / "state/s.pid", "STATE": tmp_path / "state/services.json"}.items():
+        monkeypatch.setattr(supervisor, k, v)
+    monkeypatch.setattr(supervisor, "services", lambda only=None: [])
+    assert not supervisor.down() and not (tmp_path / "state/off").exists()             # non era acceso: non c'è niente da segnare
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    (tmp_path / "state").mkdir(exist_ok=True)
+    (tmp_path / "state/s.pid").write_text(str(p.pid))
+    threading.Timer(0.5, p.wait).start()
+    assert supervisor.down() and (tmp_path / "state/off").exists()
+    old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGALRM)}
+    signal.signal(signal.SIGALRM, lambda *_: signal.raise_signal(signal.SIGTERM))
+    signal.setitimer(signal.ITIMER_REAL, 0.5)
+    try:
+        assert supervisor.run() == 0 and not (tmp_path / "state/off").exists()
+    finally:
+        for s, h in old.items():
+            signal.signal(s, h)
 
 
 def test_broker_nodes_wait_for_their_keys(tmp_path, monkeypatch):

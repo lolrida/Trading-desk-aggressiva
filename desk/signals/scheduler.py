@@ -49,6 +49,7 @@ JOBS = [
     Job("consulenti", [PY, "-m", "desk.bridges.advisors"], at=(0, 40), timeout=2400),
     Job("poly_arb", [PY, "-m", "desk.data.poly_arb"], every=180, timeout=120),
     Job("pulizia", [PY, "-m", "desk.ops.cleanup"], hourly=40, timeout=600),
+    Job("copia", [PY, "-m", "desk.ops.move", "copia"], every=900, timeout=800),       # solo se è pronto un codice per spostare il desk
 ]
 
 
