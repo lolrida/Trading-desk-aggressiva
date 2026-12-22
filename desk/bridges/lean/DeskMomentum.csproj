@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- si compila da scripts/setup_envs.sh lean: i file prodotti finiscono in envs/lean, non qui -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LeanBin>$(MSBuildThisFileDirectory)../../../vendor/Lean/Launcher/bin/Release/</LeanBin>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(LeanBin)QuantConnect.Common.dll" Private="false" />
+    <Reference Include="$(LeanBin)QuantConnect.Algorithm.dll" Private="false" />
+    <Reference Include="$(LeanBin)QuantConnect.Indicators.dll" Private="false" />
+    <Reference Include="$(LeanBin)NodaTime.dll" Private="false" />
+    <Reference Include="$(LeanBin)Python.Runtime.dll" Private="false" />
+  </ItemGroup>
+</Project>

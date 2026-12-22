@@ -1,0 +1,4 @@
+nautilus-trader==2.0.0rc11
+numpy==2.6.0rc1
+orjson==3.13.0
+pyyaml==6.0.5

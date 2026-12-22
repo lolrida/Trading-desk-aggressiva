@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "desk"
+version = "0.1.0"
+description = "Trading desk multi-mercato: ricerca, paper trading realistico, risk engine hard-coded"
+requires-python = ">=3.12"
+# Il nucleo resta leggero: gira anche dentro l'ambiente isolato di Nautilus.
+dependencies = [
+  "numpy>=2.0",
+  "orjson>=3.10",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+live = [
+  "aiohttp>=3.11",
+  "uvloop>=0.21",
+  "ccxt>=4.5",
+  "yfinance>=1.0",
+  "psutil>=6.0",
+  "anthropic>=2.24",
+  "pydantic>=2.10",
+]
+research = [
+  "pandas>=2.2",
+  "polars>=1.20",
+  "pyarrow>=18",
+  "scipy>=1.14",
+  "scikit-learn>=1.5",
+  "lightgbm>=4.5",
+  "statsmodels>=0.14",
+  "numba>=0.60",
+  "bottleneck>=1.4",
+  "vectorbt>=1.2",
+  "aiohttp>=3.11",
+  "tqdm>=4.66",
+]
+dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.8"]
+
+[tool.setuptools.packages.find]
+include = ["desk*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+# errori veri e trappole note; lo stile delle righe lunghe e dei nomi corti nei calcoli è voluto
+select = ["E4", "E7", "E9", "F", "B", "UP", "PLE", "RUF100", "ASYNC"]
+ignore = ["E701", "E702", "E731", "E741", "UP017", "UP031", "B905", "B007", "ASYNC230", "ASYNC240"]

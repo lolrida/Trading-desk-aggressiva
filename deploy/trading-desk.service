@@ -1,0 +1,18 @@
+# Servizio systemd: il desk riparte da solo dopo un errore o un riavvio del server.
+# Installazione: vedi README, sezione "Sempre acceso". %h è la cartella personale di chi lo installa.
+[Unit]
+Description=Trading desk (solo paper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/trading-desk
+ExecStart=%h/trading-desk/envs/desk/bin/python -m desk up
+Restart=always
+RestartSec=10
+# il desk chiude da solo i nodi e salva lo stato: gli serve qualche secondo
+TimeoutStopSec=40
+KillMode=mixed
+
+[Install]
+WantedBy=default.target
