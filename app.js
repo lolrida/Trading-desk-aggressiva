@@ -760,7 +760,7 @@ function wake() {
 }
 async function boot() {
   if (window.top !== window) return;                           // dentro la cornice di un altro sito non si mostra niente
-  if (!K && keeps && (K = await spare.get())) LS.set('link', K);
+  if (keeps && (K ||= await spare.get())) { LS.set('link', K); spare.set(K); }
   if (K) {
     for (const [n, [v, body]] of Object.entries(cache)) try { S.D[n] = await unseal(n, body); S.V[n] = v; } catch { delete cache[n]; }
     if (location.search && !installed && !tab) history.replaceState(null, '', location.pathname + location.hash);
