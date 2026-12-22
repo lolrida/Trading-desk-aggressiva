@@ -5,6 +5,7 @@
   python -m desk status                      fotografia del momento
   python -m desk kill --motivo "..."         chiude tutto e blocca, subito
   python -m desk rearm --motivo "..."        riarma dopo un kill (almeno 10 caratteri di motivo)
+  python -m desk telefono                    link e codice QR per mettere l'app su un telefono
   python -m desk go-live                     autorizzazione scritta a operare con denaro reale
 """
 from __future__ import annotations
@@ -95,6 +96,12 @@ def main() -> int:
     for c in ("kill", "rearm"):
         k = sub.add_parser(c)
         k.add_argument("--motivo", required=True)
+    t = sub.add_parser("telefono", help="l'app sul telefono: senza opzioni dà il link per abbinarne uno")
+    g = t.add_mutually_exclusive_group()
+    g.add_argument("--prepara", nargs=2, metavar=("INDIRIZZO", "CHIAVE"), help="collega il desk al ponte in cloud: indirizzo e chiave pubblicabile del progetto Supabase")
+    g.add_argument("--elenco", action="store_true", help="i dispositivi abbinati")
+    g.add_argument("--scollega", metavar="NOME", help="toglie un dispositivo")
+    g.add_argument("--prova", action="store_true", help="manda una notifica di prova a tutti")
     sub.add_parser("go-live")
     a = ap.parse_args()
     from .core.killswitch import KillSwitch
@@ -125,6 +132,9 @@ def main() -> int:
             print(e)
             return 1
         print("riarmato. Il nodo va riavviato: python -m desk down, poi up")
+    elif a.cmd == "telefono":
+        from .monitor.phone import command
+        return command(a.prepara, a.elenco, a.scollega, a.prova)
     elif a.cmd == "go-live":
         from .core.gate import LiveNotAuthorized, authorize_interactive
         try:

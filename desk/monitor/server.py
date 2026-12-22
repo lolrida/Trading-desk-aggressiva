@@ -22,8 +22,10 @@ from pathlib import Path
 import orjson
 from aiohttp import web
 
+from ..core.journal import Tail
 from ..core.limits import DESK_LIMITS as D
 from ..research.archive import stages
+from . import names
 from .alerts import Alerts
 from .watchdog import blind
 
@@ -32,7 +34,10 @@ VAR = ROOT / "var"
 STATE = VAR / "state"
 HIST = STATE / "history.jsonl"
 PAGE = Path(__file__).with_name("page.html")
-LOUD = {"KILL": "KILL", "strategy_stop": "ATTENZIONE", "allocator": "INFO", "error": "ERRORE", "reject": "ERRORE", "income": "INFO", "resume": "INFO"}
+LOUD = {                                                 # evento del journal: (livello, tema, titolo sul telefono). Del kill il telefono lo sa già dal controllore: una volta basta
+    "KILL": ("KILL", "servizio", ""), "error": ("ERRORE", "emergenze", "Errore nel desk"), "reject": ("ERRORE", "emergenze", "Ordine rifiutato"),
+    "strategy_stop": ("ATTENZIONE", "strategie", "{}: ferma"), "allocator": ("INFO", "strategie", "{}: cambia la taglia"),
+    "income": ("INFO", "operazioni", "Premio incassato"), "resume": ("INFO", "servizio", "")}
 
 
 def nodes() -> list[dict]:
@@ -86,7 +91,7 @@ def limits(ns: list[dict]) -> list[list]:
     def worst(f):
         return max((f(n) for n in ns), default=0.0)
     return [["Perdita di giornata", max(worst(lambda n: day([n])), day(ns)), D.max_daily_loss, "%"],
-            ["Drawdown dal massimo", worst(lambda n: max(0.0, n["peak"] - n.get("covered", n["equity"])) / max(n["peak"], 1.0)), D.max_drawdown, "%"],
+            ["Calo dal massimo", worst(lambda n: max(0.0, n["peak"] - n.get("covered", n["equity"])) / max(n["peak"], 1.0)), D.max_drawdown, "%"],
             ["Rischio agli stop", worst(lambda n: n["exposure"]["heat"] / max(n["equity"], 1.0)), D.max_heat, "%"],
             ["Leva lorda", worst(lambda n: n["exposure"]["gross"] / max(n["equity"], 1.0)), D.max_gross_leverage, "x"]]
 
@@ -100,12 +105,13 @@ def daily(h, now: float, strategies: list[dict]) -> str | None:
     was = next((r for r in reversed(h) if r[0] < t1 - 86400), [0.0, end[2], end[2], {}])      # primo giorno: si parte dal capitale
     d = {k: v - was[3].get(k, 0.0) for k, v in end[3].items()}
     tot, all_ = sum(d.values()), sum(end[3].values())
+    usd, pct = names.usd, names.pct
     t = [f"Rapporto del {time.strftime('%d/%m', time.gmtime(t1 - 1))} (paper, al netto dei costi)",
-         f"Giornata {tot:+,.2f} $ ({tot / (end[2] + all_ - tot):+.2%}) | da inizio {all_:+,.2f} $ ({all_ / end[2]:+.2%})"]
+         f"Giornata {usd(tot, 2, True)} ({pct(tot / (end[2] + all_ - tot))}), da inizio {usd(all_, 2, True)} ({pct(all_ / end[2])})"]
     st = {s["name"]: s for s in strategies}
     for k, v in sorted(d.items(), key=lambda x: -x[1]):
         if abs(v) >= 0.005:
-            t.append(f"• {k}: {v:+,.2f} $" + (f", stadio {st[k]['stage']}, taglia {st[k]['mult']:.2f}x" if k in st else ""))
+            t.append(f"• {names.strategy(k)}: {usd(v, 2, True)}" + (f", {names.STAGES.get(st[k]['stage'], st[k]['stage']).lower()}, taglia {st[k]['mult']:.2f}x".replace(".", ",") if k in st else ""))
     return "\n".join(t)
 
 
@@ -113,7 +119,7 @@ class Monitor:
     def __init__(self) -> None:
         self.al = Alerts()
         self.h: deque = deque(maxlen=60_000)             # (ts, equity, capitale, {strategia: P&L})
-        self.pos: dict[Path, int] = {}
+        self.follow: Tail | None = None
         self.off = 0                                     # primo messaggio Telegram ancora da leggere
         self.factory: dict = {}
         if HIST.exists():
@@ -190,38 +196,29 @@ class Monitor:
 
     async def tail(self) -> None:
         """Segue i journal e manda gli eventi importanti. All'avvio parte dalla fine: niente vecchie notizie."""
-        for f in (VAR / "journal").glob("*.jsonl"):
-            self.pos.setdefault(f, f.stat().st_size)
+        self.follow = self.follow or Tail(VAR / "journal")      # se il compito riparte, riprende da dove era: niente eventi persi
         while True:
-            for f in sorted((VAR / "journal").glob("*.jsonl")):
-                try:
-                    a, b = self.pos.get(f, 0), f.stat().st_size
-                except OSError:                           # compresso dalla pulizia proprio adesso
-                    self.pos.pop(f, None)
-                    continue
-                if b > a:
-                    with f.open("rb") as h:
-                        h.seek(a)
-                        chunk = h.read(min(b - a, 8_000_000))
-                    cut = chunk.rfind(b"\n") + 1
-                    self.pos[f] = a + cut
-                    for line in chunk[:cut].splitlines():
-                        if any(k.encode() in line[:120] for k in LOUD):
-                            try:
-                                e = orjson.loads(line)
-                                if e["kind"] in LOUD:
-                                    self.al.send(f"{e.get('strategy') or f.stem.split('-')[0]}: {e['reason']}" + (f" ({e['old']} → {e['new']})" if e["kind"] == "allocator" else ""), LOUD[e["kind"]], dedup=600)
-                            except (ValueError, KeyError):         # una riga troncata non deve zittire le altre
-                                continue
+            for node, line in self.follow.lines():
+                if any(k.encode() in line[:120] for k in LOUD):
+                    try:
+                        e = orjson.loads(line)
+                        if e["kind"] in LOUD:
+                            lv, topic, title = LOUD[e["kind"]]
+                            step = f"{names.STAGES.get(e['old'], e['old'])} → {names.STAGES.get(e['new'], e['new'])}" if e["kind"] == "allocator" else ""
+                            self.al.send(f"{e.get('strategy') or node}: {e['reason']}" + (f" ({step})" if step else ""), lv, dedup=600, topic=topic,
+                                         title=title.format(names.strategy(e.get("strategy"))), short=f"{step}. {e['reason']}" if step else e["reason"] if "{}" in title else "")
+                    except (ValueError, KeyError):         # una riga troncata non deve zittire le altre
+                        continue
             await asyncio.sleep(3)
 
     def brief(self) -> str:
         s = self.state()
-        t = [f"Equity ${s['equity']:,.2f} | oggi {s['day_pnl']:+,.2f} | da inizio {s['equity'] - s['capital']:+,.2f} (paper)"]
+        usd = names.usd
+        t = [f"Capitale {usd(s['equity'], 2)}, oggi {usd(s['day_pnl'], 2, True)}, da inizio {usd(s['equity'] - s['capital'], 2, True)} (paper)"]
         for a in s["strategies"]:
-            t.append(f"• {a['name']}: {a['pnl']:+,.2f} $, stadio {a['stage']}, {a['fills']} eseguiti")
+            t.append(f"• {names.strategy(a['name'])}: {usd(a['pnl'], 2, True)}, {names.STAGES.get(a['stage'], a['stage']).lower()}, {a['fills']} eseguiti")
         if s["rewards"]:
-            t.append(f"Premi Polymarket maturati oggi ${s['rewards']['accrued']:.2f}")
+            t.append(f"Premi Polymarket maturati oggi {usd(s['rewards']['accrued'], 2)}")
         t.append(f"KILL: {s['kill'].get('code')} {s['kill'].get('detail')}" if s["kill"] else "Kill-switch armato")
         return "\n".join(t)
 
@@ -233,7 +230,7 @@ class Monitor:
             if shift() != day:
                 day = shift()
                 if text := daily(self.h, time.time(), merged(nodes())):
-                    self.al.send(text)
+                    self.al.send(text, topic="rapporto", title=text.split(" (")[0], short=text.partition("\n")[2])
             if "telegram" not in self.al.channels:
                 await asyncio.sleep(30)
                 continue

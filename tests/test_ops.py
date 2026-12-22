@@ -54,7 +54,7 @@ def test_absence_is_told_at_restart(tmp_path, monkeypatch):
     sent = []
     (tmp_path / "status-hl.json").write_text(json.dumps(st(wall=time.time() - 7200)))
     monkeypatch.setattr(watchdog, "STATE", tmp_path)
-    monkeypatch.setattr(watchdog, "Alerts", lambda: type("A", (), {"channels": [], "send": lambda _, t, level="INFO": sent.append((level, t))})())
+    monkeypatch.setattr(watchdog, "Alerts", lambda: type("A", (), {"channels": [], "send": lambda _, t, level="INFO", **k: sent.append((level, t))})())
 
     def end(_): raise KeyboardInterrupt
     monkeypatch.setattr(watchdog.time, "sleep", end)
@@ -459,7 +459,7 @@ def test_alerts_leave_even_when_the_log_cannot_be_written(tmp_path, monkeypatch)
     got = []
     monkeypatch.setattr(alerts, "LOG", tmp_path)                                              # una cartella: aprirla in scrittura fallisce
     monkeypatch.setattr(alerts, "load_env", lambda: None)
-    monkeypatch.setattr(alerts.Alerts, "_deliver", lambda self, text: got.append(text))
+    monkeypatch.setattr(alerts.Alerts, "_deliver", lambda self, text, *_: got.append(text))
     alerts.Alerts().send("disco pieno", "KILL")
     for _ in range(100):
         if got:
@@ -508,7 +508,7 @@ def test_dashboard_shows_the_node_closest_to_each_limit():
     b = st(equity=24_250.0, day_pnl=-750.0, peak=25_500.0, exposure={"gross": 2_425.0, "heat": 1_212.5})
     x = {k: v for k, v, _, _ in limits([a, b])}
     assert x["Perdita di giornata"] == 0.03 and x["Rischio agli stop"] == 0.05 and x["Leva lorda"] == 1.0      # sul totale sarebbero 0,75%, 2,7% e 0,78
-    assert round(x["Drawdown dal massimo"], 4) == round(1_250 / 25_500, 4)
+    assert round(x["Calo dal massimo"], 4) == round(1_250 / 25_500, 4)
     assert [v for _, v, _, _ in limits([])] == [0.0] * 4
 
 
@@ -518,8 +518,8 @@ def test_daily_report_is_about_the_day_that_just_ended():
     ss = [{"name": "a", "stage": "PROBATION", "mult": 0.5}, {"name": "b", "stage": "INCUBATION", "mult": 0.25}]
     h = [[m - 50_000, 100_010.0, 100_000.0, {"a": 10.0, "b": 0.0}], [m - 20, 100_100.0, 100_000.0, {"a": 150.0, "b": -50.0}]]
     first = daily(h, m + 310, ss)
-    assert "Giornata +100.00 $ (+0.10%) | da inizio +100.00 $ (+0.10%)" in first and first.index("a: +150.00") < first.index("b: -50.00")
+    assert "Giornata +$100,00 (+0,10%), da inizio +$100,00 (+0,10%)" in first and first.index("a: +$150,00, in prova, taglia 0,50x") < first.index("b: −$50,00")
     h += [[m + 5, 100_100.0, 100_000.0, {"a": 150.0, "b": -50.0}], [m + 86_390, 125_300.0, 125_000.0, {"a": 350.0, "b": -50.0, "c": 0.0}], [m + 86_405, 125_900.0, 125_000.0, {"a": 950.0, "b": -50.0, "c": 0.0}]]
     second = daily(h, m + 86_400 + 310, ss)                                  # un nodo in più porta capitale, non guadagno; quello che succede dopo mezzanotte è di oggi
-    assert "Giornata +200.00 $" in second and "da inizio +300.00 $ (+0.24%)" in second and "b:" not in second and "c:" not in second
+    assert "Giornata +$200,00" in second and "da inizio +$300,00 (+0,24%)" in second and "b:" not in second and "c:" not in second
     assert daily(h, m + 3 * 86_400 + 310, ss) is None and daily([], m, ss) is None        # ieri era spento: niente da raccontare

@@ -73,6 +73,7 @@ def services(only: list[str] | None = None) -> list[Service]:
         Service("signals", [DESK, "-m", "desk.signals.scheduler"]),
         Service("monitor", [DESK, "-m", "desk.monitor.server"]),
         Service("watchdog", [DESK, "-m", "desk.monitor.watchdog"]),
+        Service("telefono", [DESK, "-m", "desk.monitor.phone"], needs=("DESK_CLOUD_URL", "DESK_CLOUD_KEY", "DESK_CLOUD_SECRET")),
         Service("factory", [DESK, "-m", "desk.research.factory"], essential=False),
         Service("factory2", [DESK, "-m", "desk.research.factory"], essential=False),
         Service("tape", [NT, "-m", "desk.nt.recorder", "--minutes", "720"], essential=False),
