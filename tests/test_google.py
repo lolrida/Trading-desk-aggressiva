@@ -35,7 +35,9 @@ kind, verb, name = a[1], a[2], (a + [""])[3]
 have = s["have"].setdefault(p, {})
 if verb == "list": out(" ".join(have["instances"][k] for k in ("zone", "status")) if "instances" in have else "")
 if verb == "get-serial-port-output":
-    s["read"] += 1; out("\\r\\n".join(s["console"][:s["read"]]))
+    s["read"] += 1
+    if s["read"] == s["deaf"]: out(rc=1, err="ERROR: The resource is not ready")
+    out("\\r\\n".join(s["console"][:s["read"]]))
 if verb == "describe": out(rc=0 if kind in have else 1)
 if verb == "create":
     if kind == "instances":
@@ -56,7 +58,7 @@ class Google:
         (d / "sleep").write_text("#!/bin/sh\n")
         for f in ("gcloud", "sleep"):
             (d / f).chmod(0o755)
-        self.put(projects=["my-first-project"], paid=["my-first-project"], on=[], have={}, full=[], no="", slow=0, locked=False, calls=[], read=0, console=[
+        self.put(projects=["my-first-project"], paid=["my-first-project"], on=[], have={}, full=[], no="", slow=0, deaf=0, locked=False, calls=[], read=0, console=[
             "[    1.0] Linux version", "[   20.1] installa[700]: Server acceso: Ubuntu 24.04", "[   90.2] installa[700]: Il desk è acceso qui: tutti i servizi sono in funzione", "[   99.9] altro"])
 
     def put(self, **k):
@@ -97,6 +99,13 @@ def test_the_first_boot_is_the_same_as_everywhere(g):
     m = g.have["my-first-project"]["instances"]
     assert m["user-data"] == oracle.FIRST.format(code=CODE, branch="claude/prova")
     assert "bash google.sh stato" in r.stderr and r.returncode == 1                                              # non ha ancora finito: lo dice, e il codice resta finché serve
+
+
+def test_a_missed_reading_repeats_nothing(g):
+    g.put(deaf=3)
+    r = g.run()
+    assert r.returncode == 0 and r.stdout.count("Server acceso") == 1 and r.stdout.count("Il desk è acceso qui") == 1
+    assert r.stdout.startswith("Un momento") and "Autorizza" in r.stdout.splitlines()[0]                        # si sa subito cosa fare della finestra che si apre
 
 
 def test_mangled_accents_do_not_hide_the_end(g):

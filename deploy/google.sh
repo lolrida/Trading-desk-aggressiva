@@ -84,11 +84,11 @@ PRIMO
 }
 
 segui() {          # quello che l'installazione scrive sulla console della macchina, finché il desk non è acceso
-  local k viste=0
+  local k n viste=0
   for ((k = 0; k < 150; k++)); do
     g instances get-serial-port-output $NOME --zone="$Z" | tr -d '\r' | LC_ALL=C sed -nE 's/.*installa\[[0-9]+\]: //p' >"$tmp/righe" || true
     tail -n "+$((viste + 1))" "$tmp/righe"
-    viste=$(wc -l <"$tmp/righe")
+    n=$(wc -l <"$tmp/righe"); viste=$((n > viste ? n : viste))
     if LC_ALL=C grep -qE "^Il desk .{1,8} (acceso qui|partito|spento)" "$tmp/righe"; then         # la console può storpiare la «è»
       g instances remove-metadata $NOME --zone="$Z" --keys=user-data >/dev/null || true                 # il codice là non serve più
       cat <<T
@@ -104,6 +104,7 @@ T
   basta "Ci mette più del previsto. Fra qualche minuto guarda a che punto è: bash google.sh stato"
 }
 
+echo "Un momento, chiedo a Google. Se si apre una finestra, premi Autorizza"
 case "${1:-crea}" in
   crea | stato)
     if trova; then
