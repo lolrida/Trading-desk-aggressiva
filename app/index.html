@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Desk</title>
+<!-- La pagina esegue solo i propri file e parla solo con il ponte: niente di ciò che arriva da fuori può diventare codice. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Il pannello di un trading desk simulato. Si collega solo con un invito personale.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#06070b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Desk">
+<!-- Niente start_url: l'icona sulla schermata Home si apre con l'invito da cui è stata aggiunta. Chrome ne pretende uno, e app.js gli dà l'altro manifesto. -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="icon" href="icons/192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<main id="app"><noscript>Per funzionare, questa app ha bisogno di JavaScript.</noscript></main>
+<div class="veil" aria-hidden="true" hidden></div>
+<nav id="bar" aria-label="Sezioni" hidden>
+  <div class="glass tabs">
+    <i class="pill" aria-hidden="true"></i>
+    <button data-do="tab" data-a="oggi"><svg class="i"><use href="#i-oggi"/></svg>Oggi</button>
+    <button data-do="tab" data-a="strategie"><svg class="i"><use href="#i-strategie"/></svg>Strategie</button>
+    <button data-do="tab" data-a="posizioni"><svg class="i"><use href="#i-posizioni"/></svg>Posizioni</button>
+    <button data-do="tab" data-a="registro"><svg class="i"><use href="#i-registro"/></svg>Registro</button>
+  </div>
+  <button class="glass halt" data-do="sheet" data-a="stop" aria-label="Ferma tutto"><svg class="i"><use href="#i-stop"/></svg></button>
+</nav>
+<dialog id="sheet" aria-labelledby="sheet-title"><div class="grab" aria-hidden="true"></div><div id="sheet-head"></div><div id="sheet-body"></div></dialog>
+<div id="toast" class="glass" role="status" aria-live="polite" hidden></div>
+
+<svg hidden aria-hidden="true">
+  <symbol id="i-oggi" viewBox="0 0 24 24"><path d="M3.5 16.5 9 11l3.6 3.2 7.4-8.4"/><path d="M15.2 5.6h5v5"/><path d="M3.5 20.2h17" opacity=".35"/></symbol>
+  <symbol id="i-strategie" viewBox="0 0 24 24"><path d="m12 3.6 8.4 4.3L12 12.2 3.6 7.9 12 3.6Z"/><path d="m3.9 12.3 8.1 4.1 8.1-4.1"/><path d="m3.9 16.5 8.1 4.1 8.1-4.1" opacity=".5"/></symbol>
+  <symbol id="i-posizioni" viewBox="0 0 24 24"><path d="M7.6 19.6V4.8M3.6 8.8l4-4 4 4"/><path d="M16.4 4.4v14.8M12.4 15.2l4 4 4-4"/></symbol>
+  <symbol id="i-registro" viewBox="0 0 24 24"><path d="M8.6 6.2h11.6M8.6 12h11.6M8.6 17.8h11.6"/><path d="M4.1 6.2h.01M4.1 12h.01M4.1 17.8h.01" stroke-width="2.7"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="3.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 3.4a5.9 5.9 0 0 0-5.9 5.9c0 5.2-2 6.5-2 7.6h15.8c0-1.1-2-2.4-2-7.6A5.9 5.9 0 0 0 12 3.4Z"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.6 6.6 10.8 10.8M17.4 6.6 6.6 17.4"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.4 5.8 6.2 6.2-6.2 6.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.2 12.6 4.4 4.4 9.2-10"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.9 19.4h18.2L12 4Z"/><path d="M12 10v4.4M12 17h.01"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.8" y="5" width="16.4" height="14" rx="2.6"/><path d="M3.8 10h16.4M10 10v9"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14.6V3.6M8.2 7.2 12 3.4l3.8 3.8"/><path d="M8.2 10.4H6.4a1.8 1.8 0 0 0-1.8 1.8v6.4a1.8 1.8 0 0 0 1.8 1.8h11.2a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.8"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.4"/><path d="M12 8.2v7.6M8.2 12h7.6"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4.8" width="14" height="15.8" rx="2.8"/><path d="M9.2 4.8a1.6 1.6 0 0 1 1.6-1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v1.6H9.2V4.8ZM9 12h6M9 15.8h4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.4" y="2.8" width="11.2" height="18.4" rx="3"/><path d="M10.8 18.2h2.4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.2 5 5.8v5.4c0 4.4 2.9 7.8 7 9.6 4.1-1.8 7-5.2 7-9.6V5.8l-7-2.6Z"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3.4 12h3.2l2.6-7 4.6 14 2.8-7h4"/></symbol>
+  <symbol id="i-size" viewBox="0 0 24 24"><path d="M5 19.4V14M10 19.4V10.4M15 19.4V13M20 19.4V5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8.4h14.6M15 4.8l3.6 3.6L15 12"/><path d="M20 15.6H5.4M9 12l-3.6 3.6L9 19.2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.4 2.4 3.4 5.4 3.4 8.6s-1 6.2-3.4 8.6c-2.4-2.4-3.4-5.4-3.4-8.6s1-6.2 3.4-8.6Z"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.8M12 17.8v2.8M3.4 12h2.8M17.8 12h2.8M5.9 5.9l2 2M16.1 16.1l2 2M18.1 5.9l-2 2M7.9 16.1l-2 2"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M4.6 8.6h9.8M9.6 15.4h9.8"/><path d="M18.4 8.6h1M4.6 15.4h1" opacity=".45"/></symbol>
+  <symbol id="i-buy" viewBox="0 0 24 24"><path d="M12 5.6v12.8M5.6 12h12.8"/></symbol>
+  <symbol id="i-sell" viewBox="0 0 24 24"><path d="M5.6 12h12.8"/></symbol>
+</svg>
+<script type="module" src="app.js"></script>
+</body>
+</html>

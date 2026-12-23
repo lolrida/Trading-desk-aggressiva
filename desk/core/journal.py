@@ -8,6 +8,7 @@ import queue
 import threading
 import time
 from collections import deque
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,6 +28,36 @@ def recent(ring, important: int = 60, routine: int = 30) -> list[dict]:
         elif len(a) >= important and len(b) >= routine:
             break
     return sorted(a + b, key=lambda e: e["ts"])
+
+
+class Tail:
+    """Segue i journal su disco: a ogni chiamata, le righe intere arrivate nel frattempo. Parte dalla fine, o dagli ultimi `back` byte di ogni file."""
+
+    def __init__(self, folder: Path | str, back: int = 0):
+        self.dir, self.pos = Path(folder), {}
+        for f in self.dir.glob("*.jsonl"):
+            try:
+                self.pos[f] = max(0, f.stat().st_size - back) if back else f.stat().st_size
+            except OSError:                                  # compresso dalla pulizia proprio adesso
+                pass
+
+    def lines(self, most: int = 8_000_000) -> Iterator[tuple[str, bytes]]:
+        """(nodo, riga). Le righe non sono ancora lette come JSON: una troncata deve poter essere saltata senza perdere le altre."""
+        for f in sorted(self.dir.glob("*.jsonl")):
+            try:
+                a, b = self.pos.get(f, 0), f.stat().st_size
+                if b <= a:
+                    continue
+                with f.open("rb") as h:
+                    h.seek(a)
+                    chunk = h.read(min(b - a, most))
+            except OSError:                                  # compresso dalla pulizia proprio adesso
+                self.pos.pop(f, None)
+                continue
+            cut = chunk.rfind(b"\n") + 1
+            self.pos[f] = a + cut
+            for line in chunk[:cut].splitlines():
+                yield f.stem.split("-")[0], line
 
 
 class Journal:

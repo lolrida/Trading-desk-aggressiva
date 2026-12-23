@@ -135,7 +135,7 @@ def main() -> None:
     looked = 0.0
     al.send(f"watchdog in funzione, canali: {', '.join(al.channels) or 'solo file var/alerts.log'}")
     if m := absence(read(0.0, boot), boot):                  # gli stati lasciati dalla sessione di prima, letti prima che i nodi li riscrivano
-        al.send(m[1], m[0])
+        al.send(m[1], m[0], topic="servizio")                # al telefono lo dice desk.monitor.phone, che sa se il silenzio si è notato
     while True:
         time.sleep(2)
         now = time.time()
@@ -149,9 +149,9 @@ def main() -> None:
         if ks.tripped:
             if killed != ks.info.get("ts"):
                 killed = ks.info.get("ts")
-                al.send(f"KILL-SWITCH: {ks.info.get('code')}: {ks.info.get('detail')}", "KILL")
+                al.send(f"KILL-SWITCH: {ks.info.get('code')}: {ks.info.get('detail')}", "KILL", title="Kill-switch scattato", short=str(ks.info.get("detail")))
             if m := after.step(ss, ks.info.get("ts") or now, now):
-                al.send(m[1], m[0])
+                al.send(m[1], m[0], topic="emergenze", title="Tutto chiuso" if m[0] == "INFO" else "Posizioni ancora aperte")
         else:
             full = disk(shutil.disk_usage(ROOT / "var").free)
             if full and full[0] != "KILL" and now - looked > 3600:
@@ -161,7 +161,7 @@ def main() -> None:
             if why:
                 ks.trip(*why)
         for lv, text in dark(ss, now, told):
-            al.send(text, lv)
+            al.send(text, lv, topic="emergenze", title="Prezzi tornati" if lv == "INFO" else "Un mercato è senza prezzi")
         for s in ss:
             if now - s["wall"] > HUNG and s.get("pid") and now - cool.get(s["file"], 0) > 60:
                 cool[s["file"]] = now

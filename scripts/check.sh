@@ -18,7 +18,7 @@ run() { # run <nome> <comando...>: una riga se va bene, tutto il testo se va mal
 }
 
 bad=0; pids=()
-run codice "$E/ruff" check desk tests scripts & pids+=($!)
+run codice "$E/ruff" check desk tests scripts deploy & pids+=($!)
 run skill "$E/python" scripts/skills.py verifica & pids+=($!)
 if [ $# -gt 0 ]; then F=("${@/#/tests/test_}"); F=("${F[@]/%/.py}"); else F=(tests/test_*.py); fi
 for f in "${F[@]}"; do

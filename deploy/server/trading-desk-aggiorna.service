@@ -1,0 +1,9 @@
+# Porta qui la versione unita in master. Lo mette al suo posto deploy/server.sh, e lo chiama trading-desk-aggiorna.timer.
+[Unit]
+Description=Aggiornamento del trading desk
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/trading-desk/aggiorna

@@ -26,16 +26,18 @@ In pratica:
 
 - Il desk può essere in funzione mentre lavori: guarda `envs/desk/bin/python -m desk status`. Non fermarlo, non creare `var/KILL`, non premere "Ferma tutto" e non scrivere in `var/` per provare qualcosa. Le prove usano cartelle temporanee.
 - `desk/monitor/page.html` si legge dal disco a ogni richiesta: una modifica è subito in linea. Il resto del codice vale dal riavvio del servizio.
+- L'app del telefono (`app/`) va in linea solo con `scripts/publish_app.sh`, su richiesta. `cloud/ponte.sql` gira nel progetto Supabase di chi possiede il desk: si prova sul PostgreSQL temporaneo di `tests/cloud.py`, e là si applica solo su richiesta.
+- Un server può seguire `master`: quello che si unisce va in funzione là entro mezz'ora, da solo (`deploy/server/aggiorna`). Prima di unire devono passare tutte le prove, anche quella chiamata «server» su GitHub, che installa il desk da zero su due macchine vere.
 - Il repository è pubblico: niente chiavi, dati personali o percorsi della macchina di qualcuno.
 
 ## Comandi
 
 ```bash
-scripts/check.sh            # prima di registrare: codice, copie delle skill, tutte le prove. Circa 40 secondi
+scripts/check.sh            # prima di registrare: codice, copie delle skill, tutte le prove. Circa un minuto
 scripts/check.sh risk ops   # solo alcune prove
 ```
 
-`page` prova la dashboard in un browser vero, contro un server finto. Se mancano Node o Playwright si salta, e lo dice.
+`page` e `app` provano la dashboard e l'app del telefono in un browser vero, contro un server finto. `cloud`, `phone` e `app` accendono un PostgreSQL temporaneo. Quello che manca (Node, Playwright, PostgreSQL) si salta, e lo dice.
 
 ## Skill
 
@@ -45,7 +47,7 @@ scripts/check.sh risk ops   # solo alcune prove
 | qualcosa si rompe e non si sa perché | `debugging-and-error-recovery` |
 | dati da fuori, chiavi, dashboard, dipendenze | `security-and-hardening` |
 | librerie e API delle borse, che cambiano spesso | `source-driven-development` |
-| la dashboard | `playwright-cli`. Qui il comando è `npx --no-install playwright cli`. Sulla dashboard in funzione si guarda soltanto; i pulsanti si provano sul server finto di `tests/test_page.py` |
+| la dashboard e l'app del telefono | `playwright-cli`. Qui il comando è `npx --no-install playwright cli`. Sulla dashboard in funzione si guarda soltanto; i pulsanti si provano sul server finto di `tests/test_page.py` |
 
 Queste partono solo se qualcuno le chiama: `/spec-driven-development`, `/planning-and-task-breakdown`, `/constraint-driven-development`, `/humanizer`.
 

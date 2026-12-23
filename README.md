@@ -5,7 +5,7 @@ Un desk che cerca, prova e fa girare strategie su crypto, mercati di previsione,
 
 ## Partire
 
-Serve un server Linux con 4 CPU, 8 GB di RAM (il desk ne usa 1, con la ricerca continua circa 5), 20 GB di disco e [uv](https://docs.astral.sh/uv/).
+Serve una macchina Linux con 4 CPU, 8 GB di RAM (il desk ne usa 1, con la ricerca continua circa 5), 20 GB di disco e [uv](https://docs.astral.sh/uv/). Per metterlo su un server basta un comando: vedi [Sempre acceso](#sempre-acceso).
 
 ```bash
 git clone <questo repository> ~/trading-desk && cd ~/trading-desk
@@ -17,11 +17,7 @@ scripts/setup_envs.sh desk nautilus
 envs/desk/bin/python -m desk up
 ```
 
-Il desk parte senza nessuna chiave. Le prime posizioni arrivano dopo circa tre minuti, quelle del comitato di agenti dopo sei o sette: al primo avvio scarica la sua storia. La dashboard è su <http://127.0.0.1:8787> ed è visibile solo dalla macchina stessa. Da un altro computer:
-
-```bash
-ssh -L 8787:127.0.0.1:8787 utente@server
-```
+Il desk parte senza nessuna chiave. Le prime posizioni arrivano dopo circa tre minuti, quelle del comitato di agenti dopo sei o sette: al primo avvio scarica la sua storia. La dashboard è su <http://127.0.0.1:8787> ed è visibile solo dalla macchina stessa.
 
 La ricerca continua di strategie ha bisogno anche dei dati storici (circa 1 GB, 10 minuti):
 
@@ -38,10 +34,103 @@ scripts/bootstrap_data.sh
 | `status` | guadagno, posizioni e strategie in questo momento |
 | `kill --motivo "…"` | chiude tutte le posizioni, blocca il desk e dice se ci è riuscito |
 | `rearm --motivo "…"` | sblocca dopo un kill, solo a mano e con un motivo; poi `down` e `up`. Dopo una perdita di giornata si può dal giorno dopo |
+| `salute` | dice se fra i servizi che dovrebbero girare ne manca qualcuno |
+| `telefono` | dà il link e il codice QR per mettere l'app su un telefono |
+| `trasloco` | prepara il desk a spostarsi su un'altra macchina e dà il codice; con `--stato` dice a che punto è |
+| `arriva` | sulla macchina nuova: riceve il desk. Su un server lo fa già l'installazione |
 
 Il pulsante "Ferma tutto" della dashboard fa la stessa cosa di `kill`: se il comando non arriva, o nessun nodo lo conferma, la pagina lo dice. Anche creare il file `var/KILL` basta.
 
+## L'app sul telefono
+
+Capitale, limiti, posizioni, strategie, avvisi e ogni decisione con il suo motivo, sull'iPhone. Funziona anche su iPad, Android e computer. Si apre a PC spento, manda notifiche e può fermare il desk. Non può farlo ripartire né mandare ordini.
+
+- **L'app** è una pagina che si installa dalla schermata Home. Sono i file di `app/`, senza dati dentro, pubblicati su GitHub Pages.
+- **I dati** passano da un piccolo ponte su Supabase, sempre acceso (`cloud/ponte.sql`). Il desk li cifra prima di mandarli: chi gestisce il server non li può leggere, la chiave ce l'hanno solo il desk e i dispositivi collegati.
+- **Le notifiche** arrivano da Apple, Google o Mozilla, firmate dal desk. Ogni dispositivo sceglie quali ricevere: blocchi ed errori, desk irraggiungibile, strategie, operazioni, rapporto della notte.
+- **Se il desk tace** per più di tre minuti, l'avviso lo manda il ponte da solo, anche se la macchina del desk è morta.
+
+### Prepararla, una volta sola
+
+1. Crea un progetto su [supabase.com](https://supabase.com) (basta il piano gratuito) e dai al desk il suo indirizzo e la chiave **pubblicabile**, quella che comincia con `sb_publishable_`:
+
+   ```bash
+   envs/desk/bin/python -m desk telefono --prepara https://IL-TUO-PROGETTO.supabase.co sb_publishable_…
+   ```
+2. Nel SQL Editor del progetto incolla tutto `cloud/ponte.sql`, poi la riga che ha stampato il comando. Contiene solo un'impronta.
+3. Ferma e riavvia il desk (`down`, poi `up`), così tutti i processi leggono la chiave.
+4. Se usi una tua copia del repository, pubblica anche l'app e scrivi il suo indirizzo in `DESK_APP_URL`. Su GitHub: Settings, Pages, *Deploy from a branch*, ramo `gh-pages`.
+
+   ```bash
+   scripts/publish_app.sh
+   ```
+
+### Collegare un dispositivo
+
+```bash
+envs/desk/bin/python -m desk telefono
+```
+
+Inquadra il codice con la fotocamera dell'iPhone e apri il link in Safari. Poi Condividi, *Aggiungi alla schermata Home*, e apri Desk da lì: si collega da sola. Se l'app chiede un invito, copia il link e toccaci *Incolla l'invito*. Vale per cinque dispositivi, perché sull'iPhone Safari e l'icona hanno memorie separate e contano come due, e scade dopo un'ora. Quando si collega qualcuno, gli altri ricevono un avviso. I dispositivi possono essere dieci.
+
+Su Android e sul computer apri il link e tocca *Collega*. Se il browser sa installarla, il pulsante è in fondo agli avvisi (la campanella).
+
+| Opzione di `telefono` | Cosa fa |
+|---|---|
+| `--elenco` | i dispositivi collegati e quando sono stati visti |
+| `--scollega NOME` | ne toglie uno: da quel momento non vede e non comanda più niente |
+| `--prova` | manda una notifica di prova a tutti |
+
+Per togliere il ponte da Supabase bastano le tre righe scritte in cima a `cloud/ponte.sql`.
+
 ## Sempre acceso
+
+Su un server il desk lavora giorno e notte, e si segue dal telefono. Serve una Ubuntu 24.04 appena creata, Intel, AMD o ARM, con almeno 2 processori, 4 GB di memoria e 20 GB liberi. Con 8 GB gira anche la ricerca di strategie; con meno resta spenta.
+
+1. Dove il desk gira adesso, prepara il trasloco. Il comando dà un codice:
+
+   ```bash
+   envs/desk/bin/python -m desk trasloco
+   ```
+2. Sul server lancia questo, e quando lo chiede incolla il codice. Senza codice nasce un desk nuovo:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/lolrida/Trading-desk-aggressiva/master/deploy/server.sh -o server.sh && sudo bash server.sh
+   ```
+
+Dopo pochi minuti il desk si ferma da una parte e riparte dall'altra, da solo: stesse posizioni, stessa storia, stessi telefoni collegati. Se il server non riesce a partire, continua dov'era. La copia passa dal ponte in cloud, cifrata con il codice: chi ce l'ha può prendersi il desk, quindi trattalo come una password. Serve il ponte dell'app, preparato come [qui sopra](#lapp-sul-telefono).
+
+Sul server i comandi si scrivono dopo `desk`: `desk status`, `desk kill --motivo "…"`, `desk down`, `desk up`. `desk log` mostra cosa succede, `desk aggiorna` controlla subito se c'è una versione nuova.
+
+| Se… | Il server |
+|---|---|
+| si riavvia, o un pezzo del desk si rompe | riparte da solo da dove era |
+| lo spegni tu, con `desk down` | resta spento, anche dopo un riavvio, finché non dai `desk up` |
+| unisci una modifica in `master` | la installa entro mezz'ora. Se il desk non resta acceso torna alla versione di prima e ti avvisa. I file di `deploy/` li rinnova solo se rilanci `server.sh` |
+| escono correzioni di sicurezza del sistema | le installa da solo, e se serve si riavvia alle 4:20 UTC |
+| sparisce | con lo stesso codice il desk riparte su un'altra macchina dall'ultima copia, che ha al massimo un quarto d'ora (l'archivio della ricerca, sei ore) |
+
+**Gratis su Oracle Cloud.** Oracle regala una macchina ARM con 2 processori e 12 GB di memoria, e al desk basta. Questo la crea con il desk dentro, senza mai superare quello che è gratuito. Spesso non c'è posto: riprova da solo finché non se ne libera uno. Prima serve una chiave API di Oracle in `~/.oci/config` (*User settings*, *API keys*, *Add API key*).
+
+```bash
+envs/desk/bin/python deploy/oracle.py crea
+```
+
+Per non aspettare aggiungi `--credito`: è una macchina Intel o AMD pagata dai 300 dollari di prova che Oracle dà per 30 giorni. La carta non viene toccata, e se il conto è a pagamento il comando si rifiuta. Alla fine della prova Oracle la cancella: prima di allora rilancia `crea` con lo stesso codice, e quando si libera la macchina gratuita il desk ci si sposta.
+
+Il desk gira con un utente senza privilegi, che può scrivere solo in `/home/desk`, e non apre nessuna porta verso l'esterno. Per vedere la dashboard dal tuo computer:
+
+```bash
+ssh -L 8787:127.0.0.1:8787 utente@server
+```
+
+Per toglierlo:
+
+```bash
+sudo systemctl disable --now trading-desk trading-desk-aggiorna.timer; sudo userdel -r desk; sudo rm -rf /etc/trading-desk /usr/local/lib/trading-desk /usr/local/bin/desk /etc/systemd/system/trading-desk* /etc/apt/apt.conf.d/60trading-desk
+```
+
+Su un computer di casa con Linux, invece, basta un servizio del proprio utente:
 
 ```bash
 mkdir -p ~/.config/systemd/user && cp deploy/trading-desk.service ~/.config/systemd/user/
@@ -58,7 +147,8 @@ Copia `.env.example` in `.env` e compila solo ciò che ti serve. Sono tutte faco
 
 | Chiave | A cosa serve |
 |---|---|
-| Telegram o Discord | avvisi sul telefono: kill-switch, limiti superati, nodi fermi o senza prezzi, segnali che non si calcolano più, e ogni notte il rapporto della giornata |
+| Supabase | l'app sul telefono: le chiavi le scrive `telefono --prepara` |
+| Telegram o Discord | avvisi in chat: kill-switch, limiti superati, nodi fermi o senza prezzi, segnali che non si calcolano più, e ogni notte il rapporto della giornata |
 | Alpaca, conto **di prova** | accende la strategia sul funding azionario. Le chiavi di un conto reale vengono rifiutate |
 | OANDA, conto **practice** | prezzi e ordini di prova sul forex. Oggi nessuna strategia sul forex ha superato le prove: il nodo ascolta e basta |
 | Anthropic, Tauric o altri modelli | pareri di agenti linguistici, sempre in ombra: mai ordini |
@@ -125,7 +215,8 @@ Le idee provate, comprese quelle bocciate, sono in [`config/ricerca.json`](confi
 | `desk/swarm` | agenti: funding, flussi, volatilità, notizie, probabilità |
 | `desk/research` | verifiche storiche e fabbrica automatica di strategie |
 | `desk/bridges` | ponti con gli altri strumenti |
-| `desk/monitor`, `desk/ops` | dashboard, avvisi, controllore, supervisore |
+| `desk/monitor`, `desk/ops` | dashboard, avvisi, controllore, supervisore, collegamento con il telefono |
+| `app`, `cloud` | l'app per il telefono e il ponte da cui prende i dati |
 | `var` | stato, log, registro di ogni decisione con il motivo (`var/journal`). Non finisce nel repository |
 
 ## Lavorarci con Claude Code
@@ -175,9 +266,13 @@ Ognuno sta nel proprio ambiente. Si installano per nome, per esempio `scripts/se
 
 ## Limiti da conoscere
 
-- A server spento o sospeso il desk non controlla niente: gli stop e il kill-switch tornano ad agire solo quando riparte, e fino ad allora non arriva nessun avviso. Serve una macchina sempre accesa. Al ritorno le posizioni si valutano ai prezzi del momento, il funding delle ore saltate si paga con i tassi veri e arriva un avviso con la durata dell'assenza.
+- A server spento o sospeso il desk non controlla niente: gli stop e il kill-switch tornano ad agire solo quando riparte. Con l'app collegata il telefono lo dice dopo tre minuti, ma non può farci niente: serve una macchina sempre accesa. Al ritorno le posizioni si valutano ai prezzi del momento, il funding delle ore saltate si paga con i tassi veri e arriva un avviso con la durata dell'assenza.
 - Il paper non vede la reazione degli altri: quando offriamo prezzi noi, i risultati veri saranno peggiori.
 - I premi di Polymarket sono una stima fatta con la loro formula pubblica, non un pagamento ricevuto.
 - Polymarket non accetta nuove posizioni da vari paesi, Italia compresa ([elenco ufficiale](https://docs.polymarket.com/api-reference/geoblock)). Il paper legge solo dati pubblici, ma da un server in Italia il sito può essere irraggiungibile: in quel caso arriva un avviso e gli altri mercati lavorano lo stesso.
 - NautilusTrader 2 è una versione candidata: gli autori sconsigliano di usarla con denaro vero.
+- L'app mostra gli ultimi numeri ricevuti: a desk spento si apre lo stesso e dice di che ora sono. Un comando di blocco mandato intanto viene eseguito appena il desk torna.
+- Sull'iPhone le notifiche richiedono iOS 16.4 e l'app aperta dalla schermata Home, non da Safari. Chi ha in mano il telefono sbloccato vede il desk e può fermarlo.
+- Un progetto gratuito di Supabase va in pausa dopo una settimana senza richieste: succede solo se il desk resta spento così a lungo, e si riaccende dal loro sito.
+- Le pagine GitHub di uno stesso account condividono la memoria del browser: non pubblicare accanto all'app pagine scritte da altri.
 - Passare al denaro reale richiede codice che oggi non c'è, oltre a una frase scritta a mano da una persona, almeno una strategia confermata e il kill-switch a posto. Prima vanno verificate le regole del tuo paese su leva, exchange e mercati di previsione.

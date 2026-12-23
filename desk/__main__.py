@@ -3,14 +3,19 @@
   python -m desk up                          avvia tutto e resta in primo piano
   python -m desk down                        ferma tutto salvando lo stato
   python -m desk status                      fotografia del momento
+  python -m desk salute                      dice se manca qualcosa fra i servizi che dovrebbero girare
   python -m desk kill --motivo "..."         chiude tutto e blocca, subito
   python -m desk rearm --motivo "..."        riarma dopo un kill (almeno 10 caratteri di motivo)
+  python -m desk telefono                    link e codice QR per mettere l'app su un telefono
+  python -m desk trasloco                    prepara il desk a spostarsi su un'altra macchina e dà il codice
+  python -m desk arriva                      sulla macchina nuova: riceve il desk
   python -m desk go-live                     autorizzazione scritta a operare con denaro reale
 """
 from __future__ import annotations
 
 import argparse
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -95,17 +100,48 @@ def main() -> int:
     for c in ("kill", "rearm"):
         k = sub.add_parser(c)
         k.add_argument("--motivo", required=True)
+    t = sub.add_parser("telefono", help="l'app sul telefono: senza opzioni dà il link per abbinarne uno")
+    g = t.add_mutually_exclusive_group()
+    g.add_argument("--prepara", nargs=2, metavar=("INDIRIZZO", "CHIAVE"), help="collega il desk al ponte in cloud: indirizzo e chiave pubblicabile del progetto Supabase")
+    g.add_argument("--elenco", action="store_true", help="i dispositivi abbinati")
+    g.add_argument("--scollega", metavar="NOME", help="toglie un dispositivo")
+    g.add_argument("--prova", action="store_true", help="manda una notifica di prova a tutti")
+    v = sub.add_parser("trasloco", help="sposta il desk su un'altra macchina: senza opzioni prepara la copia e dà il codice")
+    g = v.add_mutually_exclusive_group()
+    g.add_argument("--stato", action="store_true", help="a che punto è")
+    g.add_argument("--annulla", action="store_true", help="il codice non vale più, e la copia sul ponte si cancella")
+    r = sub.add_parser("arriva", help="su una macchina nuova: riceve il desk. Il codice si incolla quando lo chiede")
+    r.add_argument("--sostituisci", action="store_true", help="anche se qui c'è già un desk: la sua storia si mette da parte")
+    sub.add_parser("salute", help="dice se manca qualcosa. Esce con 0 se va tutto da almeno un minuto, 10 se sta partendo, 11 se qualcosa continua a cadere, 1 se è spento")
+    w = sub.add_parser("avvisa", help="manda un avviso ai telefoni e nelle chat collegate")
+    w.add_argument("testo")
+    w.add_argument("--titolo", default="")
     sub.add_parser("go-live")
     a = ap.parse_args()
     from .core.killswitch import KillSwitch
+    from .ops import place
+    if a.cmd not in ("arriva", "go-live") and not (a.cmd == "trasloco" and a.stato) and (gone := place.farewell(ROOT / "var")):
+        print(gone)                                          # soprattutto per kill: un blocco chiesto alla macchina sbagliata non deve sembrare riuscito
+        return place.MOVED
     if a.cmd == "up":
         from .ops.supervisor import run
-        run(a.only)
+        return run(a.only)
     elif a.cmd == "down":
         from .ops.supervisor import down
         print("fermato" if down() else "non era in funzione")
     elif a.cmd == "status":
         return show()
+    elif a.cmd == "salute":
+        from .ops.supervisor import health
+        code, what = health()
+        print("\n".join(what) or "tutti i servizi sono in funzione")
+        return code
+    elif a.cmd == "avvisa":
+        from .monitor.alerts import Alerts
+        Alerts().send(a.testo, "ATTENZIONE", title=a.titolo)
+        for t in threading.enumerate():                      # parte in un altro filo, che finirebbe con noi
+            if t is not threading.current_thread():
+                t.join(60)
     elif a.cmd == "kill":
         (ROOT / "var").mkdir(exist_ok=True)
         (ROOT / "var/KILL").write_text(a.motivo)
@@ -125,6 +161,15 @@ def main() -> int:
             print(e)
             return 1
         print("riarmato. Il nodo va riavviato: python -m desk down, poi up")
+    elif a.cmd == "telefono":
+        from .monitor.phone import command
+        return command(a.prepara, a.elenco, a.scollega, a.prova)
+    elif a.cmd == "trasloco":
+        from .ops.move import command as move
+        return move(a.stato, a.annulla)
+    elif a.cmd == "arriva":
+        from .ops.move import receive
+        return receive(a.sostituisci)
     elif a.cmd == "go-live":
         from .core.gate import LiveNotAuthorized, authorize_interactive
         try:

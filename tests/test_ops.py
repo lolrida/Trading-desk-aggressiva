@@ -3,7 +3,9 @@ import asyncio
 import json
 import os
 import signal
+import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -15,10 +17,20 @@ from desk.core.journal import Journal, recent
 from desk.core.killswitch import KillSwitch
 from desk.core.types import Instrument
 from desk.monitor import alerts, server, watchdog
-from desk.ops import supervisor
+from desk.ops import place, supervisor
 from desk.signals.scheduler import Job, due
 from desk.strategies.momentum import Factory, Momentum, Portfolio
 from tests.test_desk import FakeBroker
+
+SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
+
+
+def switched_on() -> subprocess.Popen:
+    """Un processo che da fuori sembra un desk acceso."""
+    p = subprocess.Popen([*SLEEP, "desk", "up"])
+    while not place.is_desk(p.pid):
+        time.sleep(0.01)
+    return p
 
 T0 = 1_800_000_000.0
 
@@ -54,7 +66,7 @@ def test_absence_is_told_at_restart(tmp_path, monkeypatch):
     sent = []
     (tmp_path / "status-hl.json").write_text(json.dumps(st(wall=time.time() - 7200)))
     monkeypatch.setattr(watchdog, "STATE", tmp_path)
-    monkeypatch.setattr(watchdog, "Alerts", lambda: type("A", (), {"channels": [], "send": lambda _, t, level="INFO": sent.append((level, t))})())
+    monkeypatch.setattr(watchdog, "Alerts", lambda: type("A", (), {"channels": [], "send": lambda _, t, level="INFO", **k: sent.append((level, t))})())
 
     def end(_): raise KeyboardInterrupt
     monkeypatch.setattr(watchdog.time, "sleep", end)
@@ -287,7 +299,54 @@ def test_supervisor_restarts_and_stops(tmp_path, monkeypatch, capsys):
         for s, h in old.items():
             signal.signal(s, h)
     assert sv[0].starts >= 2 and sv[0].wait >= 2 and sv[1].starts == 1 and sv[1].p.poll() is not None
+    x = {s["name"]: s["falls"] for s in json.loads((tmp_path / "state/services.json").read_text())["services"]}
+    assert x[sv[0].name] == sv[0].falls >= 1 and x[sv[1].name] == 0
     assert not (tmp_path / "state/s.pid").exists() and "codice 3" in capsys.readouterr().out
+
+
+def test_only_a_person_switches_the_desk_off(tmp_path, monkeypatch):
+    """Dal segno lasciato da «down» il collegamento al telefono capisce che non è un guasto. Alla riaccensione il segno sparisce."""
+    for k, v in {"VAR": tmp_path, "LOGS": tmp_path / "logs", "PID": tmp_path / "state/s.pid", "STATE": tmp_path / "state/services.json"}.items():
+        monkeypatch.setattr(supervisor, k, v)
+    monkeypatch.setattr(supervisor, "services", lambda only=None: [])
+    assert not supervisor.down() and not (tmp_path / "state/off").exists()             # non era acceso: non c'è niente da segnare
+    p = switched_on()
+    (tmp_path / "state").mkdir(exist_ok=True)
+    (tmp_path / "state/s.pid").write_text(str(p.pid))
+    threading.Timer(0.5, p.wait).start()
+    assert supervisor.down() and (tmp_path / "state/off").exists()
+    old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGALRM)}
+    signal.signal(signal.SIGALRM, lambda *_: signal.raise_signal(signal.SIGTERM))
+    signal.setitimer(signal.ITIMER_REAL, 0.5)
+    try:
+        assert supervisor.run() == 0 and not (tmp_path / "state/off").exists()
+    finally:
+        for s, h in old.items():
+            signal.signal(s, h)
+
+
+def test_a_number_left_by_a_blackout_is_not_a_desk(tmp_path, monkeypatch):
+    """Dopo un riavvio improvviso il numero nel file può essere già di un altro programma. Il desk deve partire lo stesso, e quel programma non va toccato."""
+    for k, v in {"VAR": tmp_path, "LOGS": tmp_path / "logs", "PID": tmp_path / "state/s.pid", "STATE": tmp_path / "state/services.json"}.items():
+        monkeypatch.setattr(supervisor, k, v)
+    monkeypatch.setattr(supervisor, "services", lambda only=None: [])
+    (tmp_path / "state").mkdir()
+    old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGALRM)}
+    signal.signal(signal.SIGALRM, lambda *_: signal.raise_signal(signal.SIGTERM))
+    with subprocess.Popen(SLEEP) as p, switched_on() as desk:
+        try:
+            (tmp_path / "state/s.pid").write_text(str(p.pid))
+            assert not supervisor.down() and p.poll() is None and not (tmp_path / "state/off").exists()
+            signal.setitimer(signal.ITIMER_REAL, 0.5)
+            assert supervisor.run() == 0
+            (tmp_path / "state/s.pid").write_text(str(desk.pid))
+            with pytest.raises(SystemExit, match="già in funzione"):
+                supervisor.run()
+        finally:
+            p.kill()
+            desk.kill()
+            for s, h in old.items():
+                signal.signal(s, h)
 
 
 def test_broker_nodes_wait_for_their_keys(tmp_path, monkeypatch):
@@ -313,6 +372,33 @@ def test_broker_nodes_wait_for_their_keys(tmp_path, monkeypatch):
         for s, h in old.items():
             signal.signal(s, h)
     assert seen[0] == (0, ["CHIAVE"]) and seen[1] == (1, [])       # parte da solo appena la chiave compare
+
+
+def test_refused_keys_are_not_a_broken_desk(tmp_path, monkeypatch):
+    """Il conto di prova può scadere: il nodo aspetta chiavi nuove, e un aggiornamento del server non deve crederlo un guasto."""
+    for k, v in {"VAR": tmp_path, "LOGS": tmp_path / "logs", "PID": tmp_path / "state/s.pid", "STATE": tmp_path / "state/services.json", "ENV": tmp_path / ".env"}.items():
+        monkeypatch.setattr(supervisor, k, v)
+    monkeypatch.setattr("desk.core.env.ENV", tmp_path / ".env")
+    (tmp_path / ".env").write_text("CHIAVE=abc\n")
+    monkeypatch.setattr(supervisor, "services", lambda only=None: [supervisor.Service("broker", [sys.executable, "-c", "raise SystemExit(3)"], needs=("CHIAVE",))])
+    old, seen = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGALRM)}, []
+
+    def step(*_):
+        seen.append(json.loads((tmp_path / "state/services.json").read_text())["services"][0])
+        if len(seen) == 1:
+            (tmp_path / ".env").write_text("CHIAVE=nuova\n")
+        else:
+            signal.raise_signal(signal.SIGTERM)
+    signal.signal(signal.SIGALRM, step)
+    signal.setitimer(signal.ITIMER_REAL, 2.5, 2.5)
+    try:
+        supervisor.run()
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        for s, h in old.items():
+            signal.signal(s, h)
+    assert seen[0]["pid"] is None and seen[0]["starts"] == 1 and seen[0]["missing"] == ["CHIAVE"]
+    assert seen[1]["starts"] == 2 and seen[1]["missing"] == ["CHIAVE"]                                   # con chiavi nuove riprova, poi aspetta ancora
 
 
 # ---------------------------------------------------------------------- dashboard
@@ -459,7 +545,7 @@ def test_alerts_leave_even_when_the_log_cannot_be_written(tmp_path, monkeypatch)
     got = []
     monkeypatch.setattr(alerts, "LOG", tmp_path)                                              # una cartella: aprirla in scrittura fallisce
     monkeypatch.setattr(alerts, "load_env", lambda: None)
-    monkeypatch.setattr(alerts.Alerts, "_deliver", lambda self, text: got.append(text))
+    monkeypatch.setattr(alerts.Alerts, "_deliver", lambda self, text, *_: got.append(text))
     alerts.Alerts().send("disco pieno", "KILL")
     for _ in range(100):
         if got:
@@ -508,7 +594,7 @@ def test_dashboard_shows_the_node_closest_to_each_limit():
     b = st(equity=24_250.0, day_pnl=-750.0, peak=25_500.0, exposure={"gross": 2_425.0, "heat": 1_212.5})
     x = {k: v for k, v, _, _ in limits([a, b])}
     assert x["Perdita di giornata"] == 0.03 and x["Rischio agli stop"] == 0.05 and x["Leva lorda"] == 1.0      # sul totale sarebbero 0,75%, 2,7% e 0,78
-    assert round(x["Drawdown dal massimo"], 4) == round(1_250 / 25_500, 4)
+    assert round(x["Calo dal massimo"], 4) == round(1_250 / 25_500, 4)
     assert [v for _, v, _, _ in limits([])] == [0.0] * 4
 
 
@@ -518,8 +604,46 @@ def test_daily_report_is_about_the_day_that_just_ended():
     ss = [{"name": "a", "stage": "PROBATION", "mult": 0.5}, {"name": "b", "stage": "INCUBATION", "mult": 0.25}]
     h = [[m - 50_000, 100_010.0, 100_000.0, {"a": 10.0, "b": 0.0}], [m - 20, 100_100.0, 100_000.0, {"a": 150.0, "b": -50.0}]]
     first = daily(h, m + 310, ss)
-    assert "Giornata +100.00 $ (+0.10%) | da inizio +100.00 $ (+0.10%)" in first and first.index("a: +150.00") < first.index("b: -50.00")
+    assert "Giornata +$100,00 (+0,10%), da inizio +$100,00 (+0,10%)" in first and first.index("a: +$150,00, in prova, taglia 0,50x") < first.index("b: −$50,00")
     h += [[m + 5, 100_100.0, 100_000.0, {"a": 150.0, "b": -50.0}], [m + 86_390, 125_300.0, 125_000.0, {"a": 350.0, "b": -50.0, "c": 0.0}], [m + 86_405, 125_900.0, 125_000.0, {"a": 950.0, "b": -50.0, "c": 0.0}]]
     second = daily(h, m + 86_400 + 310, ss)                                  # un nodo in più porta capitale, non guadagno; quello che succede dopo mezzanotte è di oggi
-    assert "Giornata +200.00 $" in second and "da inizio +300.00 $ (+0.24%)" in second and "b:" not in second and "c:" not in second
+    assert "Giornata +$200,00" in second and "da inizio +$300,00 (+0,24%)" in second and "b:" not in second and "c:" not in second
     assert daily(h, m + 3 * 86_400 + 310, ss) is None and daily([], m, ss) is None        # ieri era spento: niente da raccontare
+
+
+def test_health_is_about_what_should_be_running(tmp_path, monkeypatch, capsys):
+    """Lo chiede il server dopo un aggiornamento. 0: tutto bene da un minuto; 10: sta partendo; 11: qualcosa è caduto, e bisogna tornare indietro subito; 1: spento."""
+    f = tmp_path / "state/services.json"
+    f.parent.mkdir()
+    monkeypatch.setattr(supervisor, "STATE", f)
+    monkeypatch.setattr(supervisor, "PID", tmp_path / "supervisor.pid")
+    desk = switched_on()
+    supervisor.PID.write_text(str(desk.pid))
+
+    def ask(age=0.0, pid=desk.pid, falls=0, **up):
+        f.write_text(json.dumps({"ts": time.time() - age, "pid": pid, "services": [
+            {"name": k, "pid": v and 1, "up": v or 0, "starts": falls + 1, "falls": falls, "missing": ["CHIAVE"] if v == "manca" else []} for k, v in up.items()]}))
+        return supervisor.health()
+    assert ask(node=61, telefono=300, alpaca="manca") == (0, [])
+    assert ask(node=20, telefono=20) == (10, ["node: acceso da 20 secondi", "telefono: acceso da 20 secondi"])
+    assert ask(node=None, telefono=300, falls=1) == (10, ["node: caduto, sta ripartendo"])                # una caduta può essere un singhiozzo della rete
+    assert ask(node=None, telefono=300, falls=3) == (11, ["node: caduto 3 volte di fila"])
+    assert ask(node=5, telefono=300, falls=3)[0] == 11 and ask(node=61, falls=3)[0] == 0                 # chi è ripartito da un pezzo va bene
+    assert ask(age=40, node=300) == (1, ["il supervisore non è in funzione"])
+    assert ask(pid=desk.pid + 1, node=300)[0] == 1                     # scritto un attimo fa dal desk di prima: appena riavviato, quello nuovo non ha ancora detto niente
+
+    # un nodo con posizioni aperte che tace: dopo un minuto il controllore blocca tutto, quindi lo si dice prima
+    def status(age, n=1):
+        (f.parent / "status-poly.json").write_text(json.dumps({"name": "polymarket", "wall": time.time() - age, "positions": [{}] * n}))
+    status(50)
+    assert ask(node=20, poly=20)[0] == 10 and ask(node=43, poly=43)[0] == 11 and "polymarket: tace" in ask(node=43, poly=43)[1][0]
+    status(50, n=0)
+    assert ask(node=43, poly=43)[0] == 10
+    status(2)
+    assert ask(node=43, poly=43)[0] == 10 and ask(node=61, poly=61) == (0, [])
+    assert supervisor.LATE < watchdog.MUTE
+    desk.kill()
+    desk.wait()
+    assert ask(node=300)[0] == 1
+    f.unlink()
+    assert supervisor.health()[0] == 1
