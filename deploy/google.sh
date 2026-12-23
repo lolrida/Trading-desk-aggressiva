@@ -44,7 +44,7 @@ scegli() {         # il primo progetto che può accendere macchine: chi attiva l
 }
 
 crea() {
-  local si="" codice="" z
+  local si="" codice="" z k
   echo "Preparo il tuo progetto Google: ci vuole un minuto"
   scegli
   cat <<T
@@ -59,6 +59,8 @@ T
   [[ -z $codice || $codice =~ ^~?[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+\.[A-Za-z0-9_-]{43}$ ]] || basta "Il codice non è completo: copia tutta la riga, e solo quella. Non ho creato niente"
   [[ $RAMO =~ ^[A-Za-z0-9_./-]+$ ]] || basta "Il nome del ramo ha caratteri che non può avere"
 
+  gcloud --quiet services enable iap.googleapis.com --project="$P" >/dev/null 2>&1 || true               # serve solo per entrarci a guardare
+  for ((k = 0; k < 12; k++)); do ! g networks list --limit=1 >/dev/null || break; sleep 10; done         # appena abilitato, Google può rifiutare ancora per un minuto
   g networks describe $NOME >/dev/null || g networks create $NOME --subnet-mode=auto >/dev/null || basta "Google rifiuta la rete: $(perche)"
   g firewall-rules describe $NOME-google >/dev/null || g firewall-rules create $NOME-google --network=$NOME --direction=INGRESS --allow=tcp:22 --source-ranges=35.235.240.0/20 >/dev/null || basta "Google rifiuta la rete: $(perche)"
   cat >"$tmp/primo" <<PRIMO

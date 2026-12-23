@@ -26,10 +26,11 @@ what = " ".join(a[:3]); s["calls"].append([what, a[3:], o])
 if what == "projects list":
     out(rc=1, err="ERROR: You do not currently have an active account selected.") if s["locked"] else out("\\n".join(s["projects"]))
 p = o.get("project")
-if what == "services enable compute.googleapis.com":
+if what.startswith("services enable"):
     if p not in s["paid"]: out(rc=1, err="ERROR: Billing account for project is not found. Billing must be enabled for activation of service(s)")
     s["on"].append(p); out(err="Operation finished successfully.")
 if p not in s["on"]: out(rc=1, err="ERROR: Compute Engine API has not been used in project before or it is disabled")
+if s["slow"]: s["slow"] -= 1; out(rc=1, err="ERROR: Compute Engine API has not been used in project before or it is disabled. If you enabled this API recently, wait a few minutes")
 kind, verb, name = a[1], a[2], (a + [""])[3]
 have = s["have"].setdefault(p, {})
 if verb == "list": out(" ".join(have["instances"][k] for k in ("zone", "status")) if "instances" in have else "")
@@ -55,7 +56,7 @@ class Google:
         (d / "sleep").write_text("#!/bin/sh\n")
         for f in ("gcloud", "sleep"):
             (d / f).chmod(0o755)
-        self.put(projects=["my-first-project"], paid=["my-first-project"], on=[], have={}, full=[], no="", locked=False, calls=[], read=0, console=[
+        self.put(projects=["my-first-project"], paid=["my-first-project"], on=[], have={}, full=[], no="", slow=0, locked=False, calls=[], read=0, console=[
             "[    1.0] Linux version", "[   20.1] installa[700]: Server acceso: Ubuntu 24.04", "[   90.2] installa[700]: Il desk è acceso qui: tutti i servizi sono in funzione", "[   99.9] altro"])
 
     def put(self, **k):
@@ -127,6 +128,15 @@ def test_a_new_desk_needs_no_code(g):
 def test_a_full_zone_is_not_the_end(g):
     g.put(full=["europe-west1-b", "europe-west1-c", "europe-west1-d"])
     assert g.run().returncode == 0 and g.have["my-first-project"]["instances"]["zone"] == "europe-west4-a"
+
+
+def test_a_project_just_enabled_gets_a_moment(g):
+    """Appena abilitato, il servizio delle macchine può rifiutare ancora per un minuto."""
+    g.put(slow=4)
+    r = g.run()
+    assert r.returncode == 0, r.stderr
+    assert len(g.asked("compute networks create")) == 1 and len(g.asked("compute instances create")) == 1
+    assert g.asked("services enable iap.googleapis.com")                                                        # senza, il comando per guardarci dentro non va
 
 
 def test_when_google_says_no_it_says_why(g):
