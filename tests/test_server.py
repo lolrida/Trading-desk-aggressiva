@@ -14,7 +14,7 @@ from desk.ops import move, place, supervisor
 
 ROOT = Path(__file__).resolve().parents[1]
 D = ROOT / "deploy"
-SCRIPTS = [D / "server.sh", D / "server/aggiorna", D / "server/desk"]
+SCRIPTS = [D / "server.sh", D / "google.sh", D / "server/aggiorna", D / "server/desk"]
 
 
 # ---------------------------------------------------------------------- file

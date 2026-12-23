@@ -51,7 +51,7 @@ HOSTS = {"iaas": "https://iaas.{}.oraclecloud.com/20160918", "identity": "https:
 GONE = ("TERMINATING", "TERMINATED", "DELETING", "DELETED")
 END = ("TERMINATED", "DELETED", "FAILED", "STOPPED")                                 # da qui non si muove più da solo
 FIRST = """#!/bin/bash
-# Il primo avvio: scarica l'installazione del desk e la lancia. Da lì in poi va avanti lei, anche dopo un riavvio.
+# Il primo avvio: scarica l'installazione del desk e la lancia. Poi va avanti lei, anche dopo un riavvio.
 export DESK_CODICE='{code}' DESK_RAMO='{branch}'
 cd /root
 until for r in "$DESK_RAMO" master; do
