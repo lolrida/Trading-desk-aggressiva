@@ -344,6 +344,7 @@ def test_an_arrival_cut_short_is_finished_the_next_time(w, monkeypatch, capsys):
                 assert await move.arrive(w.m, w.new, replace=True) == 1
             for k, v in {"VAR": "var", "LOGS": "var/logs", "PID": "var/state/s.pid", "STATE": "var/state/services.json"}.items():
                 monkeypatch.setattr(supervisor, k, w.new / v)
+            monkeypatch.setattr(supervisor, "CHECK", py("raise SystemExit(0)"))                          # quello vero chiederebbe del desk vero, al ponte vero
             assert supervisor.run() == place.MOVED and "non è finito" in capsys.readouterr().out
             assert await move.arrive(w.m, w.new) == 0 and place.farewell(w.new / "var") == ""
             assert seen(w.new).keys() == seen(w.old).keys() and (w.new / "var/state/desk-hl.json").read_bytes() == (w.old / "var/state/desk-hl.json").read_bytes()
