@@ -54,9 +54,17 @@ Se invece il tuo conto Google Cloud è già a pagamento, li paghi tu.
 T
   read -rp "Vado avanti? [s/N] " si || true
   [[ $si == [sSyY]* ]] || basta "Non ho creato niente"
-  read -rsp "Incolla il codice del trasloco e premi Invio (non si vede). Per un desk nuovo premi solo Invio: " codice || true; echo
+  read -rsp "Incolla il codice del trasloco e premi Invio (mentre lo incolli non si vede): " codice || true; echo
   codice=${codice%$'\r'}
-  [[ -z $codice || $codice =~ ^~?[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+\.[A-Za-z0-9_-]{43}$ ]] || basta "Il codice non è completo: copia tutta la riga, e solo quella. Non ho creato niente"
+  if [ -z "$codice" ]; then                          # non vedendolo, chi non è riuscito a incollarlo non lo sa: non è detto che voglia ripartire da zero
+    echo "Non è arrivato nessun codice. Così nasce un desk nuovo, che parte da zero, e quello che hai resta dov'è"
+    si=""; read -rp "È quello che vuoi? [s/N] " si || true
+    [[ $si == [sSyY]* ]] || basta "Non ho creato niente. Rilancia, e quando lo chiede incolla il codice"
+  elif [[ $codice =~ ^~?[A-Za-z0-9_-]+\.(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\.[A-Za-z0-9_-]{43}$ ]]; then
+    echo "Codice ricevuto"
+  else
+    basta "Il codice non è giusto: va copiata tutta la riga, e incollata una volta sola. Non ho creato niente"
+  fi
   [[ $RAMO =~ ^[A-Za-z0-9_./-]+$ ]] || basta "Il nome del ramo ha caratteri che non può avere"
 
   gcloud --quiet services enable iap.googleapis.com --project="$P" >/dev/null 2>&1 || true               # serve solo per entrarci a guardare
@@ -91,9 +99,14 @@ segui() {          # quello che l'installazione scrive sulla console della macch
     n=$(wc -l <"$tmp/righe"); viste=$((n > viste ? n : viste))
     if LC_ALL=C grep -qE "^Il desk .{1,8} (acceso qui|partito|spento)" "$tmp/righe"; then         # la console può storpiare la «è»
       g instances remove-metadata $NOME --zone="$Z" --keys=user-data >/dev/null || true                 # il codice là non serve più
+      echo
+      if LC_ALL=C grep -qE "^Copia ricevuta|su questa macchina" "$tmp/righe"; then
+        echo "Fatto. Questa pagina si può chiudere: il desk va avanti da solo, e si segue dal telefono."
+      else
+        echo "Fatto, ma questo è un desk nuovo, che parte da zero: il codice del trasloco non c'era."
+        echo "Se ne hai già uno e lo volevi qui: bash google.sh togli, poi bash google.sh, e quando lo chiede incolla il codice."
+      fi
       cat <<T
-
-Fatto. Questa pagina si può chiudere: il desk va avanti da solo, e si segue dal telefono.
 La prova gratuita dura 90 giorni da quando l'hai attivata: prima che finisca, sposta il desk altrove con lo stesso codice.
 Nella console di Google non premere «Attiva»: trasforma la prova in un conto a pagamento.
 Per guardarci dentro: gcloud compute ssh $NOME --project=$P --zone=$Z --tunnel-through-iap --command="desk status"

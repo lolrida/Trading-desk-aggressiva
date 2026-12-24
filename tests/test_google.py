@@ -13,6 +13,9 @@ sys.path.insert(0, str(D))
 import oracle  # noqa: E402
 
 CODE = "abcdefghijklmnopqrst.sb_publishable_x-y_z." + "k" * 43
+OLD_KEY = "abcdefghijklmnopqrst.eyJhb-G_c.eyJpc3M.s1gn-a_ture." + "k" * 43       # i progetti di qualche anno fa hanno ancora chiavi così
+ARRIVED = ["[   80.4] installa[700]: Copia ricevuta: 57 file, 73 MB. Chiedo al desk di passare qui", "[   85.0] installa[700]: Il desk è su questa macchina, pronto a ripartire"]
+ON = "[   90.2] installa[700]: Il desk è acceso qui: tutti i servizi sono in funzione"
 GCLOUD = '''#!/usr/bin/env python3
 """Un gcloud che non esce da questa cartella."""
 import json, sys
@@ -59,7 +62,7 @@ class Google:
         for f in ("gcloud", "sleep"):
             (d / f).chmod(0o755)
         self.put(projects=["my-first-project"], paid=["my-first-project"], on=[], have={}, full=[], no="", slow=0, deaf=0, locked=False, calls=[], read=0, console=[
-            "[    1.0] Linux version", "[   20.1] installa[700]: Server acceso: Ubuntu 24.04", "[   90.2] installa[700]: Il desk è acceso qui: tutti i servizi sono in funzione", "[   99.9] altro"])
+            "[    1.0] Linux version", "[   20.1] installa[700]: Server acceso: Ubuntu 24.04", *ARRIVED, ON, "[   99.9] altro"])
 
     def put(self, **k):
         s = json.loads((self.d / "stato.json").read_text()) if (self.d / "stato.json").exists() else {}
@@ -90,7 +93,8 @@ def test_one_command_and_the_desk_is_there(g):
     assert m["firewall-rules"]["source-ranges"] == "35.235.240.0/20" and m["firewall-rules"]["allow"] == "tcp:22" and len(g.asked("compute firewall-rules create")) == 1
     assert "Server acceso: Ubuntu 24.04" in r.stdout and "Il desk è acceso qui" in r.stdout and "Linux version" not in r.stdout
     assert "user-data" not in m["instances"]                                                                    # il codice non resta scritto là
-    assert CODE not in r.stdout + r.stderr and "--tunnel-through-iap" in r.stdout
+    assert "Codice ricevuto" in r.stdout and CODE not in r.stdout + r.stderr and "--tunnel-through-iap" in r.stdout
+    assert "si segue dal telefono" in r.stdout and "desk nuovo" not in r.stdout
     assert "non premere «Attiva»" in r.stdout                                                                   # quel pulsante di Google passa al conto a pagamento
 
 
@@ -123,16 +127,37 @@ def test_nothing_happens_without_a_yes(g):
     assert not g.asked("compute instances create") and not g.asked("compute networks create")
 
 
-@pytest.mark.parametrize("code", ["CODICE DEL TRASLOCO DEL TRADING DESK", CODE[:-1], "a.b", CODE + "'; reboot; '"])
+@pytest.mark.parametrize("code", ["CODICE DEL TRASLOCO DEL TRADING DESK", CODE[:-1], "a.b", CODE + "'; reboot; '", CODE * 2, OLD_KEY * 2])     # non vedendolo, si può incollare due volte
 def test_a_wrong_paste_is_noticed_before_creating_anything(g, code):
     r = g.run(typed=f"s\n{code}\n")
     assert r.returncode == 1 and "codice" in r.stderr and not g.have.get("my-first-project")
 
 
+def test_the_older_kind_of_key_is_fine_too(g):
+    g.put(console=[])
+    g.run(typed=f"s\n{OLD_KEY}\n")
+    assert f"DESK_CODICE='{OLD_KEY}'" in g.have["my-first-project"]["instances"]["user-data"]
+
+
+def test_a_code_that_did_not_arrive_is_not_a_choice(g):
+    """Mentre lo si incolla non si vede niente: un campo rimasto vuoto non deve passare per la voglia di ripartire da zero."""
+    for more in ("", "\n", "n\n"):
+        r = g.run(typed="s\n\n" + more)
+        assert r.returncode == 1 and "nessun codice" in r.stdout and "desk nuovo" in r.stdout and "Non ho creato niente" in r.stderr
+    assert not g.asked("compute instances create") and not g.asked("compute networks create")
+
+
 def test_a_new_desk_needs_no_code(g):
     g.put(console=[])
-    g.run(typed="s\n\n")
+    g.run(typed="s\n\ns\n")
     assert "DESK_CODICE=''" in g.have["my-first-project"]["instances"]["user-data"]
+
+
+def test_a_new_desk_is_not_mistaken_for_the_one_you_had(g):
+    """«Il desk è acceso qui» lo dice anche un desk appena nato: chi aspettava il suo lo deve sapere, anche rilanciando il comando più tardi."""
+    g.put(console=[ON])
+    for r in (g.run(typed="s\n\ns\n"), g.run(typed=""), g.run("stato", typed="")):
+        assert r.returncode == 0 and "desk nuovo, che parte da zero" in r.stdout and "bash google.sh togli" in r.stdout and "si segue dal telefono" not in r.stdout
 
 
 def test_a_full_zone_is_not_the_end(g):
