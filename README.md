@@ -110,6 +110,14 @@ Sul server i comandi si scrivono dopo `desk`: `desk status`, `desk kill --motivo
 | escono correzioni di sicurezza del sistema | le installa da solo, e se serve si riavvia alle 4:20 UTC |
 | sparisce | con lo stesso codice il desk riparte su un'altra macchina dall'ultima copia, che ha al massimo un quarto d'ora (l'archivio della ricerca, sei ore) |
 
+**Gratis per 90 giorni su Google Cloud.** Attiva la [prova gratuita](https://console.cloud.google.com/freetrial): Google dà 300 dollari di credito, e alla fine spegne tutto senza addebiti. Poi apri il [terminale di Google](https://shell.cloud.google.com/?show=terminal), che sta nel browser, e lancia:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lolrida/Trading-desk-aggressiva/master/deploy/google.sh -o google.sh && bash google.sh
+```
+
+Chiede il codice del trasloco, crea la macchina con il desk dentro e mostra a che punto è. Costa circa 65 dollari al mese, coperti dal credito: su un conto già a pagamento si pagano, e per questo chiede conferma. Prima che i 90 giorni finiscano, sposta il desk altrove con lo stesso codice. Nella console di Google non premere il pulsante «Attiva»: trasforma la prova in un conto a pagamento.
+
 **Gratis su Oracle Cloud.** Oracle regala una macchina ARM con 2 processori e 12 GB di memoria, e al desk basta. Questo la crea con il desk dentro, senza mai superare quello che è gratuito. Spesso non c'è posto: riprova da solo finché non se ne libera uno. Prima serve una chiave API di Oracle in `~/.oci/config` (*User settings*, *API keys*, *Add API key*).
 
 ```bash

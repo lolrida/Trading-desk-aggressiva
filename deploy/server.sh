@@ -26,6 +26,15 @@ io() { runuser -u desk -- env HOME=$CASA "$@"; }
 insisti() { local k; for k in 15 30 45 60; do "$@" && return; sleep $k; done; "$@"; }
 dillo() { echo "$*"; [ ! -s $CONF/codice ] || $QUI/dillo "$*" 2>/dev/null || true; }
 
+chiedi() {         # il codice si incolla senza vederlo: se non è arrivato lo si dice, perché senza nasce un desk nuovo
+  local si=""
+  read -rsp "Incolla il codice del trasloco e premi Invio (mentre lo incolli non si vede): " codice || true; echo
+  [ -z "$codice" ] || return 0
+  echo "Non è arrivato nessun codice. Così nasce un desk nuovo, che parte da zero, e quello che hai resta dov'è"
+  read -rp "È quello che vuoi? [s/N] " si || true
+  [[ $si == [sSyY]* ]] || basta "Mi fermo qui. Rilancia, e quando lo chiede incolla il codice"
+}
+
 prepara() {
   [ -f "$0" ] || basta "Serve il file, non solo il suo testo: i comandi sono in cima a deploy/server.sh"
   [ "$(id -u)" = 0 ] || basta "Serve l'amministratore: sudo bash $0"
@@ -56,7 +65,7 @@ DILLO
   chmod 755 $QUI/dillo
 
   if [ -z "$codice" ] && [ -t 0 ] && [ ! -e $D/var/state ]; then
-    read -rsp "Incolla il codice del trasloco e premi Invio (non si vede). Per un desk nuovo premi solo Invio: " codice; echo
+    chiedi
   fi
   if [ -n "$codice" ]; then
     (umask 077; printf '%s\n' "$codice" >$CONF/codice)

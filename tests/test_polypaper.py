@@ -229,6 +229,28 @@ def test_lp_pulls_quotes_after_a_jump_and_caps_inventory(tmp_path):
     assert not r.d.orders and r.a.pause["m1"] > r.t
 
 
+def test_lp_closes_in_an_almost_empty_book_without_being_refused(tmp_path):
+    """Se il mercato si svuota, metà spread supera lo scostamento ammesso dal rischio: chi chiude si ferma al limite, invece di farsi rifiutare ogni secondo."""
+    r = lp(tmp_path)
+    b = book({0.40: 300, 0.39: 500}, {0.42: 300, 0.43: 500})
+    for _ in range(4):
+        r.show(b)
+        r.go()
+    for _ in range(12):
+        r.x.on_trade("tokY", 0.39, 1, -1, r.t)
+        r.show(b)
+        r.go()
+        r.go()
+    assert r.pos(Y) == pytest.approx(100)
+    r.a.tg.clear()                                              # il mercato non rende più: si chiude l'inventario, e intanto il book si svuota attorno allo stesso prezzo
+    for _ in range(5):
+        r.show(book({0.27: 300}, {0.55: 300}))
+        r.go()
+    o, = [o for o in r.d.orders.values() if not o.cancelling]
+    assert "PRICE_COLLAR" not in r.d.risk.denials and r.d.counts["rejects"] == 0
+    assert o.iid == N and o.qty == pytest.approx(100) and 0.49 < o.px < 0.59      # sotto il prezzo medio, entro i dieci centesimi
+
+
 def test_lp_withdraws_when_feed_is_silent(tmp_path):
     r = lp(tmp_path)
     r.show(book({0.40: 300}, {0.42: 300}))

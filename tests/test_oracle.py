@@ -8,6 +8,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
@@ -180,6 +181,21 @@ def test_a_key_opens_the_door_only_for_ssh(far):
     oracle.create(far.o, CODE, "master", ssh="ssh-ed25519 AAAA")
     tcp = [r["tcpOptions"]["destinationPortRange"] for r in far.all("RULES")[0]["ingressSecurityRules"] if r["protocol"] == "6"]
     assert tcp == [{"min": 22, "max": 22}] and far.all("INSTANCE")[0]["metadata"]["ssh_authorized_keys"] == "ssh-ed25519 AAAA"
+
+
+def test_a_code_that_did_not_arrive_is_not_a_choice(monkeypatch, capsys):
+    """Il codice si incolla senza vederlo: un campo rimasto vuoto non deve passare per la voglia di ripartire da zero."""
+    made = []
+    monkeypatch.setattr(oracle, "Oracle", lambda config: None)
+    monkeypatch.setattr(oracle, "create", lambda o, code, *a: made.append(code) or {"publicIp": "192.0.2.7"})
+    monkeypatch.setattr(oracle.sys, "argv", ["oracle.py", "crea"])
+    monkeypatch.setattr(oracle.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    for typed, answer, want in ((CODE, None, [CODE]), ("", "", []), ("", "n", []), ("", "s", [""])):
+        made.clear()
+        monkeypatch.setattr(oracle.getpass, "getpass", lambda _, t=typed: t)
+        monkeypatch.setattr("builtins.input", lambda _, a=answer: a)
+        assert oracle.main() == (0 if want else 1) and made == want
+    assert "Non ho creato niente" in capsys.readouterr().err
 
 
 def test_running_it_again_does_not_make_two(far):

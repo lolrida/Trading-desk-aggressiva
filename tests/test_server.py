@@ -14,7 +14,7 @@ from desk.ops import move, place, supervisor
 
 ROOT = Path(__file__).resolve().parents[1]
 D = ROOT / "deploy"
-SCRIPTS = [D / "server.sh", D / "server/aggiorna", D / "server/desk"]
+SCRIPTS = [D / "server.sh", D / "google.sh", D / "server/aggiorna", D / "server/desk"]
 
 
 # ---------------------------------------------------------------------- file
@@ -63,6 +63,20 @@ def test_the_installer_speaks_to_the_same_relay(tmp_path):
     finally:
         s.shutdown()
     assert got == [("/rest/v1/rpc/trading_desk", m.key, {"op": "say", "token": m.token, "body": {"text": "è a metà"}})]
+
+
+def test_a_code_that_did_not_arrive_is_not_a_choice():
+    """Il codice si incolla senza vederlo: un campo rimasto vuoto non deve passare per la voglia di ripartire da zero."""
+    functions, _ = (D / "server.sh").read_text().split('\ncase "${1:-}" in\n')
+
+    def ask(typed):
+        return subprocess.run(["bash", "-c", functions + '\ncodice=""; chiedi; echo "[$codice]"'], input=typed, capture_output=True, text=True, timeout=20)
+    r = ask("abc.def.ghi\n")
+    assert r.returncode == 0 and r.stdout.strip() == "[abc.def.ghi]"
+    for typed in ("", "\n", "\n\n", "\nn\n"):
+        r = ask(typed)
+        assert r.returncode == 1 and "nessun codice" in r.stdout and "desk nuovo" in r.stdout and "incolla il codice" in r.stderr
+    assert ask("\ns\n").stdout.endswith("[]\n")
 
 
 # ---------------------------------------------------------------------- aggiornamenti

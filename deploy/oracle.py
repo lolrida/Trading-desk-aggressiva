@@ -51,7 +51,7 @@ HOSTS = {"iaas": "https://iaas.{}.oraclecloud.com/20160918", "identity": "https:
 GONE = ("TERMINATING", "TERMINATED", "DELETING", "DELETED")
 END = ("TERMINATED", "DELETED", "FAILED", "STOPPED")                                 # da qui non si muove più da solo
 FIRST = """#!/bin/bash
-# Il primo avvio: scarica l'installazione del desk e la lancia. Da lì in poi va avanti lei, anche dopo un riavvio.
+# Il primo avvio: scarica l'installazione del desk e la lancia. Poi va avanti lei, anche dopo un riavvio.
 export DESK_CODICE='{code}' DESK_RAMO='{branch}'
 cd /root
 until for r in "$DESK_RAMO" master; do
@@ -274,7 +274,10 @@ def main() -> int:
     try:
         o = Oracle(a.config)
         if a.cosa == "crea":
-            code = (getpass.getpass("Codice del trasloco (non si vede; vuoto per un desk nuovo): ") if sys.stdin.isatty() else sys.stdin.read()).strip()
+            ask = sys.stdin.isatty()
+            code = (getpass.getpass("Codice del trasloco (mentre lo incolli non si vede): ") if ask else sys.stdin.read()).strip()
+            if ask and not code and input("Non è arrivato nessun codice. Così nasce un desk nuovo, che parte da zero. È quello che vuoi? [s/N] ").strip().lower()[:1] not in ("s", "y"):
+                raise Stop("Non ho creato niente. Rilancia, e quando lo chiede incolla il codice")
             if not re.fullmatch(r"[\w~.-]*", code) or not re.fullmatch(r"[\w./-]+", a.ramo):
                 raise Stop("Il codice o il ramo hanno caratteri che non possono avere")
             x = create(o, code, a.ramo, a.ssh.read_text().strip() if a.ssh else "", kind)
