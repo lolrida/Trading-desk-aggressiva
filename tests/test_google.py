@@ -160,6 +160,17 @@ def test_a_new_desk_is_not_mistaken_for_the_one_you_had(g):
         assert r.returncode == 0 and "desk nuovo, che parte da zero" in r.stdout and "bash google.sh togli" in r.stdout and "si segue dal telefono" not in r.stdout
 
 
+def test_a_code_refused_over_there_is_not_waited_for(g):
+    """La macchina riprova ogni due minuti, ma un codice che non vale non guarirà: si dice subito cosa fare."""
+    no = ["[   80.4] installa[700]: Il codice non vale: è scaduto, è stato annullato, o manca un pezzo", "[   81.5] installa[700]: Fermo alla riga 169 di server.sh, riprovo fra due minuti"]
+    g.put(console=no)
+    for r in (g.run(), g.run("stato", typed="")):
+        assert r.returncode == 1 and "bash google.sh togli" in r.stderr and "Ci mette più" not in r.stderr
+    g.put(console=[*no, *ARRIVED, ON], read=9)
+    r = g.run("stato", typed="")                                                                                # se poi invece è arrivato, conta quello
+    assert r.returncode == 0 and "si segue dal telefono" in r.stdout
+
+
 def test_a_full_zone_is_not_the_end(g):
     g.put(full=["europe-west1-b", "europe-west1-c", "europe-west1-d"])
     assert g.run().returncode == 0 and g.have["my-first-project"]["instances"]["zone"] == "europe-west4-a"

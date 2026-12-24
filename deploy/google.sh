@@ -113,6 +113,8 @@ Per guardarci dentro: gcloud compute ssh $NOME --project=$P --zone=$Z --tunnel-t
 T
       return 0
     fi
+    ! LC_ALL=C grep -q "^Il codice non vale" "$tmp/righe" ||
+      basta "Il codice arrivato là non vale. Per rifare la macchina: bash google.sh togli, poi bash google.sh, e quando lo chiede incolla il codice, una volta sola"
     sleep 8
   done
   basta "Ci mette più del previsto. Fra qualche minuto guarda a che punto è: bash google.sh stato"
