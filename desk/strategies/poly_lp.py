@@ -185,7 +185,8 @@ class PolyLP(Alpha):
         tol = max(t, 0.004)
         for iid, m, side_inv in ((l.yes, mid, inv), (l.no, 1 - mid, -inv)):
             top = ba if iid == l.yes else 1 - bb      # miglior offerta contraria, di qualunque quantità
-            px = min(int((m - d) / t + 1e-6), round(top / t) - 1) * t
+            low = self.d.lg.marks[iid].mid - self.d.risk.C["prediction"].collar      # più giù il rischio rifiuta, e in un book quasi vuoto metà spread ci arriva
+            px = min(max(int((m - d) / t + 1e-6), int(low / t + 1e-6) + 1), round(top / t) - 1) * t
             on = w.get(iid, [])
             stop = side_inv >= cap - 1e-6 if s else side_inv > 0
             if stop or px < t:
