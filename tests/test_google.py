@@ -91,6 +91,7 @@ def test_one_command_and_the_desk_is_there(g):
     assert "Server acceso: Ubuntu 24.04" in r.stdout and "Il desk è acceso qui" in r.stdout and "Linux version" not in r.stdout
     assert "user-data" not in m["instances"]                                                                    # il codice non resta scritto là
     assert CODE not in r.stdout + r.stderr and "--tunnel-through-iap" in r.stdout
+    assert "non premere «Attiva»" in r.stdout                                                                   # quel pulsante di Google passa al conto a pagamento
 
 
 def test_the_first_boot_is_the_same_as_everywhere(g):

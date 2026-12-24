@@ -95,6 +95,7 @@ segui() {          # quello che l'installazione scrive sulla console della macch
 
 Fatto. Questa pagina si può chiudere: il desk va avanti da solo, e si segue dal telefono.
 La prova gratuita dura 90 giorni da quando l'hai attivata: prima che finisca, sposta il desk altrove con lo stesso codice.
+Nella console di Google non premere «Attiva»: trasforma la prova in un conto a pagamento.
 Per guardarci dentro: gcloud compute ssh $NOME --project=$P --zone=$Z --tunnel-through-iap --command="desk status"
 T
       return 0
