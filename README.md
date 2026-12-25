@@ -216,6 +216,8 @@ Se dopo 30 secondi resta aperto qualcosa, arriva un avviso. Le azioni si possono
 | Compra e rivendi | quota fra due mercati dello stesso titolo, più lontano quando il prezzo corre | non dimostrato, taglia minima |
 | Interessi sulle azioni | vende il perpetual e compra l'azione vera, incassa il funding | aspetta le chiavi Alpaca |
 
+Tendenza, squadra di agenti e formule non hanno fretta: mettono l'ordine in coda al miglior prezzo, dove la commissione è un terzo, e dopo dieci minuti comprano o vendono a mercato quello che manca. Chi deve uscire per un limite, il kill-switch o un segnale scaduto va a mercato subito.
+
 Una strategia può avere due gambe in due nodi diversi, come il funding azionario. In quel caso i limiti di perdita guardano le due gambe insieme.
 
 ## Come una strategia arriva a operare
