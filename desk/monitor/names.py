@@ -5,28 +5,28 @@ from ..core.limits import CLASS_LIMITS as C
 from ..core.limits import DESK_LIMITS as D
 
 # L'ordine conta: ogni strategia ha sempre lo stesso colore, qualunque sia la classifica.
-STRATEGIES = {"momentum": "Momentum", "poly_lp": "Premi Polymarket", "xmm": "Market making", "fabbrica": "Fabbrica", "sciame": "Comitato di agenti",
-              "rimbalzo": "Rimbalzo dai crolli", "ombra": "Agenti in prova", "carry": "Funding azionario"}
+STRATEGIES = {"momentum": "Segue la tendenza", "poly_lp": "Premi Polymarket", "xmm": "Compra e rivendi", "fabbrica": "Formule automatiche", "sciame": "Squadra di agenti",
+              "rimbalzo": "Rimbalzo dai crolli", "ombra": "Agenti in prova", "carry": "Interessi sulle azioni"}
 MAKERS = ("xmm", "poly_lp")          # quotano di continuo: i loro eseguiti sono migliaia e non fanno notizia uno per uno
-AGENTS = {"stablecoin": ["Stablecoin", "nuova liquidità on-chain"], "exchange_flow": ["Flussi agli exchange", "monete spostate per vendere"], "crowding": ["Affollamento", "funding"],
-          "vol_premium": ["Premio di volatilità", "regime di volatilità"], "us_demand": ["Domanda USA", "premio di Coinbase"], "dollar_liquidity": ["Liquidità in dollari", "dati macro"],
-          "order_flow": ["Flusso di ordini", "book e scambi"], "odds": ["Quote", "mercati di previsione"], "news": ["Notizie", "titoli dei giornali"], "giudice": ["Giudice", "Claude, sul quadro d'insieme"]}
+AGENTS = {"stablecoin": ["Dollari digitali", "quanti ne entrano nel mercato"], "exchange_flow": ["Flussi agli exchange", "monete spostate per essere vendute"], "crowding": ["Affollamento", "quanti puntano tutti dalla stessa parte"],
+          "vol_premium": ["Paura", "quanto il mercato teme sbalzi"], "us_demand": ["Acquisti dagli Stati Uniti", "quanto comprano gli americani"], "dollar_liquidity": ["Dollari in circolazione", "quanti ne girano nell'economia"],
+          "order_flow": ["Compratori e venditori", "chi ha più fretta in questo momento"], "odds": ["Scommesse", "cosa prevede chi scommette"], "news": ["Notizie", "titoli dei giornali"], "giudice": ["Giudice", "Claude, sul quadro d'insieme"]}
 KINDS = {"order": "ordine", "fill": "eseguito", "cancel": "annullato", "reject": "rifiutato", "risk_deny": "fermato dal rischio", "signal": "segnale", "stale_signal": "segnale scaduto",
          "universe": "nuovo strumento", "market_in": "mercato aggiunto", "market_out": "mercato tolto", "boot": "avvio", "shutdown": "spento", "resume": "ripresa", "episode": "operazione chiusa",
          "allocator": "taglia", "alpha_start": "strategia attiva", "strategy_stop": "strategia ferma", "flatten": "chiusura", "income": "premio", "settle": "mercato risolto",
          "convert": "coppia convertita", "jump": "salto di prezzo", "nervous": "mercato agitato", "day_roll": "nuovo giorno", "funding": "funding", "orphan": "posizione orfana",
          "error": "errore", "missing_instruments": "strumento assente"}
-VERDICTS = {"paper": ["ok", "In paper"], "chiavi": ["wa", "Aspetta le chiavi"], "no": ["cr", "Bocciata"]}
-STAGES = {"BENCHED": "In panchina", "INCUBATION": "Incubazione", "PROBATION": "In prova", "CONFIRMED": "Confermata", "SCALED": "Scalata"}
+VERDICTS = {"paper": ["ok", "In uso"], "chiavi": ["wa", "In attesa"], "no": ["cr", "Scartata"]}
+STAGES = {"BENCHED": "In pausa", "INCUBATION": "Appena partita", "PROBATION": "In prova", "CONFIRMED": "Confermata", "SCALED": "A pieno regime"}
 FACTORY = [["RICERCA", "Scartate in ricerca"], ["VUOTA", "Senza posizioni"], ["NO_STRESS", "Non reggono i costi di stress"], ["NO_VALIDAZIONE", "Cadute sui dati recenti"],
            ["NO_CONTEGGIO", "Spiegabili col caso"], ["COPIA", "Copie di una già provata"], ["CANDIDATA", "In attesa della prova finale"], ["NO_HOLDOUT", "Bocciate sul 2020-2021"], ["PAPER", "Promosse in paper"]]
 
 # Cosa si può scegliere di ricevere sul telefono. Quello che non rientra qui (avvii, riprese) resta nell'elenco degli avvisi senza suonare.
-TOPICS = {"emergenze": ["Blocchi ed errori", "Kill-switch, limiti superati, nodi fermi, ordini rifiutati"],
-          "silenzio": ["Desk irraggiungibile", "Quando smette di dare segni di vita, e quando torna"],
-          "strategie": ["Strategie", "Quando una cambia taglia o si ferma"],
-          "operazioni": ["Operazioni", "Posizioni aperte e chiuse, una notifica per gruppo"],
-          "rapporto": ["Rapporto della giornata", "Ogni notte, senza suono"]}
+TOPICS = {"emergenze": ["Problemi", "Quando il desk si ferma o qualcosa non funziona"],
+          "silenzio": ["Desk che non risponde", "Quando smette di dare segni di vita, e quando torna"],
+          "strategie": ["Strategie", "Quando una cresce, rallenta o si ferma"],
+          "operazioni": ["Acquisti e vendite", "Ogni volta che compra o vende, raccolti insieme"],
+          "rapporto": ["Riassunto del giorno", "Ogni notte, senza suono"]}
 
 SERVICES = {"node": "Nodo Hyperliquid", "poly": "Nodo Polymarket", "alpaca": "Nodo Alpaca", "oanda": "Nodo OANDA", "signals": "Segnali", "monitor": "Dashboard", "watchdog": "Controllore",
             "telefono": "Collegamento al telefono", "factory": "Fabbrica", "factory2": "Fabbrica, secondo processo", "tape": "Registratore dei prezzi"}

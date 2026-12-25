@@ -1,0 +1,41 @@
+// Le icone del sito, disegnate per lui: 24×24, tratto uniforme.
+import type { ReactNode } from 'react';
+
+const ART = {
+  oggi: <><path d="M3.5 16.5 9 11l3.6 3.2 7.4-8.4"/><path d="M15.2 5.6h5v5"/><path d="M3.5 20.2h17" opacity=".35"/></>,
+  strategie: <><path d="m12 3.6 8.4 4.3L12 12.2 3.6 7.9 12 3.6Z"/><path d="m3.9 12.3 8.1 4.1 8.1-4.1"/><path d="m3.9 16.5 8.1 4.1 8.1-4.1" opacity=".5"/></>,
+  posizioni: <><path d="M7.6 19.6V4.8M3.6 8.8l4-4 4 4"/><path d="M16.4 4.4v14.8M12.4 15.2l4 4 4-4"/></>,
+  registro: <><path d="M8.6 6.2h11.6M8.6 12h11.6M8.6 17.8h11.6"/><path d="M4.1 6.2h.01M4.1 12h.01M4.1 17.8h.01" strokeWidth="2.7"/></>,
+  ricerca: <><path d="M9.6 3.8h4.8M10.4 3.8v5.4L5 18a1.6 1.6 0 0 0 1.4 2.4h11.2A1.6 1.6 0 0 0 19 18l-5.4-8.8V3.8"/><path d="M7.9 14.4h8.2" opacity=".5"/></>,
+  bell: <><path d="M12 3.4a5.9 5.9 0 0 0-5.9 5.9c0 5.2-2 6.5-2 7.6h15.8c0-1.1-2-2.4-2-7.6A5.9 5.9 0 0 0 12 3.4Z"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0"/></>,
+  gear: <><path d="M4 7.4h9.2M17.6 7.4H20M4 16.6h2.4M10.8 16.6H20"/><circle cx="15.4" cy="7.4" r="2.2"/><circle cx="8.6" cy="16.6" r="2.2"/></>,
+  stop: <><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="3.2" fill="currentColor" stroke="none"/></>,
+  close: <><path d="m6.6 6.6 10.8 10.8M17.4 6.6 6.6 17.4"/></>,
+  next: <><path d="m9.4 5.8 6.2 6.2-6.2 6.2"/></>,
+  back: <><path d="m14.6 5.8-6.2 6.2 6.2 6.2"/></>,
+  check: <><path d="m5.2 12.6 4.4 4.4 9.2-10"/></>,
+  warn: <><path d="M12 4 2.9 19.4h18.2L12 4Z"/><path d="M12 10v4.4M12 17h.01"/></>,
+  table: <><rect x="3.8" y="5" width="16.4" height="14" rx="2.6"/><path d="M3.8 10h16.4M10 10v9"/></>,
+  share: <><path d="M12 14.6V3.6M8.2 7.2 12 3.4l3.8 3.8"/><path d="M8.2 10.4H6.4a1.8 1.8 0 0 0-1.8 1.8v6.4a1.8 1.8 0 0 0 1.8 1.8h11.2a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.8"/></>,
+  add: <><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4.4"/><path d="M12 8.2v7.6M8.2 12h7.6"/></>,
+  paste: <><rect x="5" y="4.8" width="14" height="15.8" rx="2.8"/><path d="M9.2 4.8a1.6 1.6 0 0 1 1.6-1.6h2.4a1.6 1.6 0 0 1 1.6 1.6v1.6H9.2V4.8ZM9 12h6M9 15.8h4"/></>,
+  phone: <><rect x="6.4" y="2.8" width="11.2" height="18.4" rx="3"/><path d="M10.8 18.2h2.4"/></>,
+  laptop: <><rect x="4.6" y="5" width="14.8" height="10.6" rx="2"/><path d="M2.8 19h18.4"/></>,
+  shield: <><path d="M12 3.2 5 5.8v5.4c0 4.4 2.9 7.8 7 9.6 4.1-1.8 7-5.2 7-9.6V5.8l-7-2.6Z"/></>,
+  wave: <><path d="M3.4 12h3.2l2.6-7 4.6 14 2.8-7h4"/></>,
+  size: <><path d="M5 19.4V14M10 19.4V10.4M15 19.4V13M20 19.4V5"/></>,
+  swap: <><path d="M4 8.4h14.6M15 4.8l3.6 3.6L15 12"/><path d="M20 15.6H5.4M9 12l-3.6 3.6L9 19.2"/></>,
+  globe: <><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.4 2.4 3.4 5.4 3.4 8.6s-1 6.2-3.4 8.6c-2.4-2.4-3.4-5.4-3.4-8.6s1-6.2 3.4-8.6Z"/></>,
+  cog: <><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.8M12 17.8v2.8M3.4 12h2.8M17.8 12h2.8M5.9 5.9l2 2M16.1 16.1l2 2M18.1 5.9l-2 2M7.9 16.1l-2 2"/></>,
+  quote: <><path d="M4.6 8.6h9.8M9.6 15.4h9.8"/><path d="M18.4 8.6h1M4.6 15.4h1" opacity=".45"/></>,
+  buy: <><path d="M12 5.6v12.8M5.6 12h12.8"/></>,
+  sell: <><path d="M5.6 12h12.8"/></>,
+  search: <><circle cx="10.8" cy="10.8" r="6.4"/><path d="m15.6 15.6 4.6 4.6"/></>,
+  rise: <><path d="m7.2 13.8 4.8-4.8 4.8 4.8"/></>,
+  fall: <><path d="m7.2 10.2 4.8 4.8 4.8-4.8"/></>,
+  lock: <><rect x="5.4" y="10.6" width="13.2" height="9.6" rx="2.6"/><path d="M8.4 10.6V8a3.6 3.6 0 0 1 7.2 0v2.6"/></>,
+  copy: <><rect x="8.6" y="8.6" width="11.4" height="11.4" rx="2.6"/><path d="M15.4 8.6V6.4A2.4 2.4 0 0 0 13 4H6.4A2.4 2.4 0 0 0 4 6.4V13a2.4 2.4 0 0 0 2.4 2.4h2.2"/></>,
+  keys: <><rect x="2.8" y="6" width="18.4" height="12" rx="2.6"/><path d="M6.6 10h.01M10.2 10h.01M13.8 10h.01M17.4 10h.01M8 14h8" strokeWidth="2"/></>,
+} satisfies Record<string, ReactNode>;
+export type IconName = keyof typeof ART;
+export const Icon = ({ name, className = '' }: { name: IconName; className?: string }) => <svg className={'i ' + className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">{ART[name]}</svg>;

@@ -1,2 +1,8 @@
 # copie di terzi: git non deve toccare nemmeno un a capo, altrimenti le impronte non tornano
 .claude/skills/** -text linguist-vendored
+# il sito finito: nasce da web/, si rilegge là
+app/app.js linguist-generated -diff
+app/app.css linguist-generated -diff
+app/licenze.txt linguist-generated
+web/package-lock.json linguist-generated
+web/src/affectui/** linguist-vendored

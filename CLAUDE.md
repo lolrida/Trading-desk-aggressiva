@@ -26,6 +26,7 @@ In pratica:
 
 - Il desk può essere in funzione mentre lavori: guarda `envs/desk/bin/python -m desk status`. Non fermarlo, non creare `var/KILL`, non premere "Ferma tutto" e non scrivere in `var/` per provare qualcosa. Le prove usano cartelle temporanee.
 - `desk/monitor/page.html` si legge dal disco a ogni richiesta: una modifica è subito in linea. Il resto del codice vale dal riavvio del servizio.
+- `app/app.js` e `app/app.css` si generano da `web/`: `cd web && npm ci --ignore-scripts && npm run build`. Una prova controlla che corrispondano ai sorgenti.
 - L'app del telefono (`app/`) va in linea solo con `scripts/publish_app.sh`, su richiesta. `cloud/ponte.sql` gira nel progetto Supabase di chi possiede il desk: si prova sul PostgreSQL temporaneo di `tests/cloud.py`, e là si applica solo su richiesta.
 - Un server può seguire `master`: quello che si unisce va in funzione là entro mezz'ora, da solo (`deploy/server/aggiorna`). Prima di unire devono passare tutte le prove, anche quella chiamata «server» su GitHub, che installa il desk da zero su due macchine vere.
 - Il repository è pubblico: niente chiavi, dati personali o percorsi della macchina di qualcuno.

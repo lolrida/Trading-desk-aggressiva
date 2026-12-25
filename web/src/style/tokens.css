@@ -1,0 +1,42 @@
+@layer reset, affectui;
+
+/* I colori, le misure e i caratteri. Tutto il resto del sito prende da qui, anche i componenti di affectUI (i nomi --aui-…).
+   Il blu serve solo per ciò che si tocca o è scelto. Verde, rosso e ambra dicono com'è andata, e accanto c'è sempre un segno o una parola. */
+:root {
+  color-scheme: light;
+  --page: #f4f4f6; --card: #ffffff; --well: #ebebef; --side: #fafafb;
+  --ink: #16161a; --ink2: #55555e; --ink3: #666670; --line: rgb(20 20 32 / .1); --line2: rgb(20 20 32 / .18);
+  --accent: #0b62d0; --good: #0a7440; --bad: #bf2329; --warn: #875000;
+  --good-dot: #1c9e5a; --bad-dot: #d9363b; --warn-dot: #d38500; --idle-dot: #a0a0aa; --seg: #ffffff;
+  --glass: rgb(255 255 255 / .7); --glass-edge: rgb(255 255 255 / .85); --glass-line: rgb(20 20 32 / .1); --lift: 0 10px 30px -8px rgb(20 20 40 / .2), 0 2px 6px rgb(20 20 40 / .05);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;      /* le strategie, nell'ordine di names.py. Provati con dataviz per chi distingue male i colori */
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif; --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --aui-font: var(--sans); --aui-font-mono: var(--mono); --aui-radius: 8px; --aui-radius-sm: 6px; --aui-radius-lg: 12px;
+  --aui-ink: var(--ink); --aui-muted: var(--ink2); --aui-placeholder: var(--ink3); --aui-surface: var(--card); --aui-subtle: var(--well); --aui-overlay: var(--card); --aui-border: var(--line); --aui-border-strong: var(--line2);
+  --aui-primary: var(--ink); --aui-on-primary: var(--card); --aui-focus: var(--accent); --aui-blue: var(--accent); --aui-red: var(--bad); --aui-green: var(--good); --aui-amber: var(--warn);
+  --aui-danger: var(--bad); --aui-danger-soft: color-mix(in srgb, var(--bad) 11%, transparent); --aui-warning: var(--warn); --aui-warning-soft: color-mix(in srgb, var(--warn-dot) 15%, transparent);
+  --aui-success: var(--good); --aui-success-soft: color-mix(in srgb, var(--good) 11%, transparent); --aui-info: var(--accent); --aui-info-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+
+  --u: clamp(15px, 1rem, 21px);                                /* sull'iPhone segue la dimensione del testo scelta nelle Impostazioni, entro limiti che non rompono le righe */
+  --fs: calc(var(--u) * .94); --fs2: calc(var(--u) * .83); --fs3: calc(var(--u) * .77); --fs-h2: calc(var(--u) * 1.12); --fs-h1: calc(var(--u) * 1.95); --fs-hero: calc(var(--u) * 2.75);
+  --r: 14px; --tap: 44px; --quick: 150ms; --ease: cubic-bezier(.22, 1, .36, 1);
+}
+:root[data-layout="pc"] {
+  --u: clamp(13px, .875rem, 21px);
+  --fs: var(--u); --fs2: calc(var(--u) * .93); --fs3: calc(var(--u) * .86); --fs-h2: calc(var(--u) * 1.08); --fs-h1: calc(var(--u) * 1.43); --fs-hero: calc(var(--u) * 2.86);
+  --r: 12px; --tap: 32px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d0d10; --card: #18181c; --well: #26262c; --side: #121215;
+    --ink: #f3f3f6; --ink2: #b4b4be; --ink3: #9797a3; --line: rgb(255 255 255 / .1); --line2: rgb(255 255 255 / .2);
+    --accent: #69acff; --good: #41cb7d; --bad: #ff7d76; --warn: #efb649;
+    --good-dot: #35c26f; --bad-dot: #ff6259; --warn-dot: #eda92c; --idle-dot: #73737e; --seg: #3b3b44;
+    --glass: rgb(38 38 44 / .68); --glass-edge: rgb(255 255 255 / .1); --glass-line: rgb(255 255 255 / .1); --lift: 0 12px 34px -8px rgb(0 0 0 / .7);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--card); } }
+@media (prefers-contrast: more) { :root { --ink2: var(--ink); --ink3: var(--ink); --line: var(--line2); --glass: var(--card); } }

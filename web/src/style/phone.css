@@ -1,0 +1,29 @@
+.phone > main { max-width: 760px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 112px) max(16px, env(safe-area-inset-left)); animation: arrive .2s ease; }
+@keyframes arrive { from { opacity: 0; } }
+.phone > main > .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.phone .title { margin: 2px 0 14px; font-size: var(--fs-h1); font-weight: 700; letter-spacing: -.024em; }
+.phone .hero { margin-top: 10px; } .phone .capital .chart { margin-right: -4px; }
+.phone .chips { margin-bottom: 8px; } .phone .chips .ui-segc__scroller { padding-block: 6px; }
+.phone main > .chips { margin-inline: -16px; max-width: none; width: calc(100% + 32px); } .phone main > .chips .ui-segc__scroller { padding-inline: 16px; }
+.phone .exposure { margin-bottom: 14px; } .phone main > .pick { margin-bottom: 14px; } .phone .chartbar { flex-wrap: nowrap; } .phone .chartbar > .pick:first-child { flex: 1; min-width: 0; width: auto; }
+.phone .chartbar .act { margin-left: auto; }
+.phone main > .chips + .sect, .phone main > .chips + div .sect:first-child { margin-top: 14px; }
+.bell { position: relative; flex: none; } .bell > b { position: absolute; top: 3px; left: 23px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #d3262c; color: #fff; font-size: 11px; font-weight: 680; line-height: 19px; text-align: center; pointer-events: none; }
+.phone > main > .top button:not(.return) { width: 44px; height: 44px; margin-right: -8px; } .phone > main > .top .i { width: 24px; height: 24px; }
+.return { display: flex; align-items: center; gap: 2px; min-height: 44px; margin-left: -8px; padding-right: 12px; color: var(--accent); font-weight: 500; }
+
+.bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 10; display: flex; justify-content: center; gap: 10px; padding: 0 max(14px, env(safe-area-inset-right)) max(14px, calc(env(safe-area-inset-bottom) - 6px)) max(14px, env(safe-area-inset-left)); pointer-events: none; } .bar > * { pointer-events: auto; }
+.tabs { display: grid; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 460px; height: 62px; padding: 4px; border-radius: 31px; } .tabs button { display: grid; align-content: center; justify-items: center; gap: 2px; border-radius: 27px; color: var(--ink2); font-size: 11px; font-weight: 560; transition: background-color .2s, color .2s; } .tabs .i { width: 24px; height: 24px; }
+.tabs [aria-current] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--accent); } .tabs button:active, .bar .halt:active { opacity: .6; }
+.bar .halt { display: grid; flex: none; place-items: center; width: 62px; height: 62px; border-radius: 50%; color: var(--bad-dot); } .bar .halt .i { width: 28px; height: 28px; }
+
+/* i fogli dal basso: la maniglia, e il dito che li porta giù */
+@media (max-width: 520px) {
+  .sheet .ui-dlgc__panel { max-height: calc(100% - env(safe-area-inset-top) - 4px); border-radius: 22px 22px 0 0; translate: 0 var(--drag, 0px); transition: translate .3s var(--ease); } .sheet .ui-dlgc__panel[data-held] { transition: none; }
+  .sheet .ui-dlgc__head { position: relative; padding-top: 22px; touch-action: none; } .sheet .ui-dlgc__head::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px; border-radius: 3px; background: var(--line2); translate: -50% 0; }
+  .sheet .ui-dlgc__body { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+}
+.phone .ui-dlgc__close { width: 44px; height: 44px; margin: -11px -10px -8px 0; } .phone .ui-dlgc__close svg:not(.i) { width: 18px; height: 18px; }
+.sheet .detail :is(.list, .empty, .formula) { background: var(--well); box-shadow: none; } .sheet .detail .mark { background: color-mix(in srgb, var(--ink) 9%, transparent); } .sheet .detail button.row:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.sheet .chart .tip { stroke: var(--card); }
+@media (min-width: 700px) { .phone > main { max-width: 960px; padding-inline: 28px; } .phone .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; } .phone .chartbar > .pick:first-child { width: auto; flex: 0 1 320px; } }
