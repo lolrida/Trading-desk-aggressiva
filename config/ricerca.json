@@ -27,7 +27,7 @@
  {"idea": "Tendenza: dare a ogni moneta lo stesso rischio", "esito": "no", "sharpe": "1,86 e 0,96", "nota": "Peggio di com'è adesso (1,90 e 1,12)."},
  {"idea": "Dare a ogni strategia lo stesso rischio", "esito": "no", "sharpe": "2,64 e 0,83", "nota": "Peggio di com'è adesso (3,16 e 1,88)."},
  {"idea": "Vendere la paura su Bitcoin ed Ether (volatilità)", "esito": "no", "sharpe": "1,22 e −0,31", "nota": "Guadagna nella prima metà della storia e perde nella seconda."},
- {"idea": "Ordini pazienti per le strategie lente", "esito": "chiavi", "sharpe": "", "nota": "Aspettando un prezzo migliore si risparmiano circa 2 punti base a scambio. Provato, non ancora acceso."},
+ {"idea": "Ordini pazienti per le strategie lente", "esito": "paper", "sharpe": "", "nota": "In coda al miglior prezzo, e a mercato dopo dieci minuti: costa 3,9 punti base invece di 5,6, su 75 minuti di prezzi veri e 45 monete. Nelle due metà del tempo il risparmio è 1,3 e 2,1. Misurato con ordini da 700 dollari in un giorno festivo."},
  {"idea": "Volumi finti sui mercati del desk", "esito": "no", "sharpe": "", "nota": "Nessuna traccia sui mercati e sulle monete che usiamo: non c'è niente da filtrare."},
  {"idea": "Polymarket contro bookmaker, Betfair e Kalshi", "esito": "no", "sharpe": "", "nota": "Contro i bookmaker perde circa il 10% per dollaro. La differenza migliore con Kalshi vale lo 0,26%, su 83 dollari al massimo."}
 ]
