@@ -81,3 +81,18 @@ def test_new_parameters_start_with_no_evidence(mk):
     _, other, _ = mk("c", edge=4.0)
     other.load(s)
     assert other.alloc.ev["xmm"].n == 0 and other.alloc.ev["xmm"].stage == "CONFIRMED"
+
+
+def test_quotes_step_back_when_the_price_runs_and_return_when_it_calms(mk):
+    b, d, a = mk(storm=0.75)
+    p = a.by[M]
+    run(b, d, 300)
+    assert p.edge == 6.0
+    for k in range(10):                                           # venti punti base al minuto: la distanza va verso quindici
+        run(b, d, 60, px=200 * (1 + 2e-3 * (k % 2)), half=2.5e-3)
+    assert 13 < p.edge < 15.2
+    h, q = d.lg.marks[H].mid, {o.side: o.px for o in d.orders.values()}
+    assert q and all(abs(x / h - 1) * 1e4 > 12 for x in q.values())
+    run(b, d, 700)
+    assert p.edge == 6.0
+    assert a.params.endswith("/0.75") and not mk("fermo")[2].params.endswith("/0.75")      # chi cambia distanza riparte senza prove

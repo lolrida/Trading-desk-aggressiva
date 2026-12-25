@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 
+from ..core.limits import DESK_LIMITS
 from ..data.binance_vision import fetch_bars
 from ..data.net import Net
 from .families import TRADFI
@@ -62,7 +63,12 @@ def position(d: pl.DataFrame, both: bool = False) -> tuple[Coin, np.ndarray]:
 
 
 def pnl(x: Coin, P: np.ndarray, cost: float, fund: pl.DataFrame | None = None, fixed: bool = True) -> pd.Series:
-    """Guadagno per giorno su capitale 1. Deciso alla chiusura della candela, eseguito all'apertura della successiva."""
+    """Guadagno per giorno su capitale 1."""
+    return pd.Series(bars(x, P, cost, fund, fixed)[0], x.ix.normalize()).groupby(level=0).sum()
+
+
+def bars(x: Coin, P: np.ndarray, cost: float, fund: pl.DataFrame | None = None, fixed: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """(guadagno, esposizione) per candela, su capitale 1. Deciso alla chiusura della candela, eseguito all'apertura della successiva."""
     px = np.append(x.o[1:], x.c[-1])
     n = len(px)
     start = np.flatnonzero(np.diff(P, prepend=0.0) != 0)       # candele in cui cambia il segnale
@@ -79,7 +85,53 @@ def pnl(x: Coin, P: np.ndarray, cost: float, fund: pl.DataFrame | None = None, f
         i = np.searchsorted(x.ix.values.astype("datetime64[ms]").astype(np.int64) + 300_000, fund["ts"].to_numpy(), side="right") - 1
         ok = (i >= 0) & (i < n)
         np.add.at(r, i[ok], -(q[i[ok]] * px[i[ok]]) * fund["funding"].to_numpy()[ok])
-    return pd.Series(r, x.ix.normalize()).groupby(level=0).sum()
+    return r, np.abs(q) * px
+
+
+def stopped(r: np.ndarray, e: np.ndarray, size: float, limit: float = DESK_LIMITS.max_strategy_daily_loss, cost: float = 20e-4) -> tuple[np.ndarray, int]:
+    """Guadagno per giorno col limite di perdita di giornata del desk, che nella prova qui sopra non c'è, e quante volte scatta.
+
+    r, e: giorni x candele, a taglia 1. Il limite chiude al prezzo della candela in cui si tocca; se il giorno dopo il segnale c'è ancora si ricompra."""
+    c = size * np.cumsum(r, axis=1)
+    out, hit = c[:, -1].copy(), np.flatnonzero((c <= -limit).any(axis=1))
+    for d in hit:
+        j = int((c[d] <= -limit).argmax())
+        out[d] = c[d, j] - size * e[d, j] * cost
+    for d in hit[hit + 1 < len(e)]:
+        out[d + 1] -= size * e[d + 1, 0] * cost if e[d + 1, 0] > 0 else 0.0
+    return out, len(hit)
+
+
+def portfolio(U: dict[str, list[str]], F: dict) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
+    """(giorni, guadagno, esposizione) di tutte le monete insieme, candela per candela a taglia 1, dalle candele già scaricate."""
+    days = pd.date_range("2020-02-01", "2026-11-30")
+    size, n, t0 = {m: len(v) for m, v in U.items()}, len(days) * 288, pd.Timestamp(days[0])
+    r, e = np.zeros(n), np.zeros(n)
+    for s in sorted({s for v in U.values() for s in v}):
+        f = CACHE / f"{s}.parquet"
+        if not f.exists():
+            continue
+        x, P = position(pl.read_parquet(f))
+        ym = pd.Series(x.ix.strftime("%Y-%m"))
+        Q = np.where(ym.isin([m for m, v in U.items() if s in v]), P, 0.0) / ym.map(size).fillna(TOP).to_numpy()
+        a, b = bars(x, Q, 5.5e-4 if s in ("BTCUSDT", "ETHUSDT") else 7e-4, F.get(s))
+        i = np.asarray((x.ix - t0) // pd.Timedelta("5min"))
+        ok = (i >= 0) & (i < n)
+        np.add.at(r, i[ok], a[ok])
+        np.add.at(e, i[ok], b[ok])
+    return days, r.reshape(-1, 288), e.reshape(-1, 288)
+
+
+def sizes(days: pd.DatetimeIndex, r: np.ndarray, e: np.ndarray) -> dict[float, tuple[float, float, int]]:
+    """Per ogni taglia: rendimento annuo e calo massimo col limite del desk, e quante volte scatta."""
+    out = {}
+    for k in (0.1, 0.2, 0.3, 0.5, 1.0, 2.0):
+        y, n = stopped(r, e, k)
+        out[k] = (float(y.mean() * 365), float(max_dd(y)), n)
+        print(f"  {k:.1f} volte il capitale: {out[k][0]:+6.1%} l'anno, calo {out[k][1]:4.0%}, giorno peggiore {y.min():+.1%}, limite scattato {n} giorni (senza limite {k * r.sum() / len(r) * 365:+.1%})")
+    low = np.cumsum(r, axis=1).min()
+    print(f"  la taglia più grande che non l'avrebbe mai fatto scattare: {-DESK_LIMITS.max_strategy_daily_loss / low:.2f}")
+    return out
 
 
 def funding() -> dict[str, pl.DataFrame]:
@@ -150,6 +202,8 @@ def main() -> None:
         if k == "compra i crolli":
             base_q = q
     w = sorted(single.items(), key=lambda t: t[1][0])
+    print("\ncol limite di perdita di giornata del desk, per taglia:")
+    lim = sizes(*portfolio(U, F))
     print("\npeggiori monete:", ", ".join(f"{s[:-4]} {v:+.1%} ({n} ingressi)" for s, (v, n) in w[:8]))
     print("migliori monete:", ", ".join(f"{s[:-4]} {v:+.1%} ({n})" for s, (v, n) in w[::-1][:6]))
     o = base_q.sort_values()
@@ -158,7 +212,7 @@ def main() -> None:
     print("per anno:", {int(y): f"{g.sum():+.1%}" for y, g in base_q.groupby(base_q.index.year)})
     a, b = res["compra i crolli"], res["50 bps per lato"]
     ok = all(c["sharpe"] >= 0.7 for c in a) and all(c["sharpe"] >= 0.3 for c in b)
-    (ROOT / "var/research/crash.json").write_text(json.dumps({"prova": "monete scelte mese per mese, delistate comprese", "monete": len(need), "righe": res, "ok": ok, "monete_peggiori": w[:8]}, indent=1))
+    (ROOT / "var/research/crash.json").write_text(json.dumps({"prova": "monete scelte mese per mese, delistate comprese", "monete": len(need), "righe": res, "taglie": lim, "ok": ok, "monete_peggiori": w[:8]}, indent=1))
     print("\nPASSA" if ok else "\nNON PASSA")
 
 

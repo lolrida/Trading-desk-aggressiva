@@ -127,6 +127,27 @@ def test_failed_closes_slow_down_but_never_stop(mk):
     assert a.pos(BTC) == 0 and not d.orders
 
 
+def test_closes_are_still_retried_after_hours_of_failures(mk):
+    """Dopo un migliaio di tentativi l'attesa calcolata non entrava più in un numero, e il desk smetteva di provare a chiudere."""
+    b, d, a = mk()
+    q(b, d, 50_000)
+    d.target(a, BTC, 0.5, "entro")
+    b.fill = False
+    real = b.submit
+    b.submit = lambda oid, *x: (real(oid, *x), None if b.fill else d.on_cancel(oid))
+    d.risk.trip("MANUAL", "prova")
+    q(b, d, 50_000)
+    d._tries["t1", BTC] = (5_000, b.t)
+    n = len(b.sent)
+    for _ in range(12):
+        q(b, d, 50_000)
+    assert 2 <= len(b.sent) - n <= 4
+    b.fill = True
+    for _ in range(6):
+        q(b, d, 50_000)
+    assert a.pos(BTC) == 0
+
+
 def test_no_price_costs_no_attempt(mk):
     """Appena riavviati i prezzi mancano: quando arrivano la chiusura parte subito, senza attese accumulate."""
     b, d, a = mk()

@@ -5,7 +5,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from desk.research.crash import TOP, VAR, pnl, position
+from desk.core.limits import DESK_LIMITS
+from desk.research.crash import TOP, VAR, pnl, position, stopped
 from desk.research.sweep5m import Coin, grid
 from desk.signals import crash as live
 from desk.signals import scheduler as sch
@@ -110,6 +111,7 @@ def test_live_strategy_holds_the_quantity_while_the_price_falls(tmp_path):
 def test_risk_limits_cannot_turn_a_falling_price_into_more_buying(tmp_path):
     """Il motore di rischio ragiona in dollari: se il prezzo scende libera spazio. La quantità decisa all'inizio resta il tetto."""
     f, a, b, d, go = folio(tmp_path, {IDS[0]: 0.2}, cls=Rebound)
+    a.gross, d.alloc.ev["rimbalzo"].max_mult = 2.0, 1.0                      # a taglia dieci volte quella vera, per arrivare ai limiti
     go()
     first = a.pos(IDS[0])
     goal = 0.2 * 200_000 / 50_000
@@ -128,3 +130,22 @@ def test_five_minute_jobs_run_right_after_the_candle_closes():
     assert not sch.due(j, 1_200_303.0) and sch.due(j, 1_200_304.5)
     j.last = 1_200_304.9
     assert not sch.due(j, 1_200_600.0) and sch.due(j, 1_200_604.1)
+
+
+def test_the_daily_loss_limit_turns_a_winning_crash_into_a_loss():
+    """Il 10 ottobre 2025 in piccolo: prima giù del 10%, poi su del 40%. A taglia grande il limite chiude sul minimo."""
+    r, e = np.zeros((3, 288)), np.zeros((3, 288))
+    r[1, 100:110], r[1, 150:200], e[1, 100:] = -0.01, 0.008, 1.0
+    e[2, 0] = 1.0
+    small, n = stopped(r, e, 0.15)
+    assert n == 0 and small[1] == pytest.approx(0.045)
+    big, n = stopped(r, e, 0.5)
+    assert n == 1 and -0.03 < big[1] <= -0.02 and big[2] < 0                    # e il giorno dopo si paga per rientrare
+
+
+@pytest.mark.parametrize("stage", ["INCUBATION", "PROBATION", "CONFIRMED", "SCALED"])
+def test_the_rebound_never_exceeds_a_fifth_of_equity(tmp_path, stage):
+    _, a, _, d, _ = folio(tmp_path, {}, Rebound)
+    d.alloc.ev["rimbalzo"].stage = stage
+    assert a.budget() == pytest.approx(0.2 * 100_000)
+    assert Rebound.max_dd <= 0.03 and DESK_LIMITS.max_strategy_daily_loss == 0.02

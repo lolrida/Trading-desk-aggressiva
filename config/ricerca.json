@@ -1,9 +1,9 @@
 [
  {"idea": "Comprare le crypto più forti (momentum)", "esito": "paper", "sharpe": "1,94 e 1,09", "nota": "Primo numero sul 2020-21, tenuto da parte e provato una volta sola; il secondo sul 2022-26. Rifatto da zero con vectorbt: 1,92 e 1,07. Con Lean: 1,92 e 1,06."},
  {"idea": "Sei agenti che votano su Bitcoin ed Ether", "esito": "paper", "sharpe": "1,22 e 1,46", "nota": "Prima e seconda metà della storia, con il funding vero. Da soli superano la prova due agenti su sei. Nel 2025 in lieve perdita."},
- {"idea": "Formule trovate in automatico", "esito": "paper", "sharpe": "2,57 e 1,99", "nota": "Le due promosse, sul 2020-21. La prima dipende molto dai parametri: per questo parte da un quarto della taglia."},
- {"idea": "Rimbalzo dopo i crolli", "esito": "paper", "sharpe": "1,13 e 0,86", "nota": "2020-22 e 2023-26, monete delistate comprese. Il 69% del guadagno viene da 5 giorni: conta solo se l'esecuzione regge nel panico."},
- {"idea": "Comprare e rivendere fra due mercati (market making)", "esito": "paper", "sharpe": "", "nota": "Con quote a 3 punti base ha perso: −3,1 in un minuto, su 937 eseguiti. Ci colpiva chi è più veloce. Ora prova a 6, dove sul nastro registrato è circa in pari."},
+ {"idea": "Formule trovate in automatico", "esito": "paper", "sharpe": "2,57 e 1,99", "nota": "Le due promosse, sul 2020-21. Cambiando un parametro alla volta restano in guadagno in tutte e 13 le varianti provate. Partono da un quarto della taglia finché non lo confermano dal vivo."},
+ {"idea": "Rimbalzo dopo i crolli", "esito": "paper", "sharpe": "1,13 e 0,86", "nota": "2020-22 e 2023-26, monete delistate comprese. Il 69% del guadagno viene da 5 giorni. A mezza taglia il limite di perdita di giornata lo chiudeva sul minimo, tre volte: a 0,2 volte il capitale non sarebbe mai scattato (+4,9% l'anno)."},
+ {"idea": "Comprare e rivendere fra due mercati (market making)", "esito": "paper", "sharpe": "", "nota": "Con quote a 3 punti base ha perso: −3,1 in un minuto, su 937 eseguiti. Ci colpiva chi è più veloce. A 6 fissi perdeva su due registrazioni di poche ore (−2,15 e −3,51 dollari). Allontanandosi quando il prezzo corre: −0,05 e +6,22. Ancora troppo poco per dire che guadagna."},
  {"idea": "Premi di Polymarket per chi tiene offerte aperte", "esito": "paper", "sharpe": "", "nota": "I premi sono una mia stima della formula ufficiale: li confermano solo i pagamenti veri."},
  {"idea": "Interessi sulle azioni, comprando anche l'azione vera (funding)", "esito": "chiavi", "sharpe": "", "nota": "+11,9% annuo netto in cinque mesi mai guardati prima, +10,9% a costi doppi, nessun mese in perdita. A dicembre rende meno: 4,7%. Parte da sola con le chiavi Alpaca."},
  {"idea": "Previsioni di prezzo con l'intelligenza artificiale (Kronos)", "esito": "no", "sharpe": "−0,76", "nota": "Sui dati successivi al suo addestramento non prevede nulla: correlazione 0,004 a 24 ore, peggio di otto indicatori semplici."},
@@ -20,5 +20,14 @@
  {"idea": "Polymarket: Bitcoin su o giù a 5 e 15 minuti", "esito": "no", "sharpe": "", "nota": "Il prezzo di mercato prevede meglio del mio modello."},
  {"idea": "Polymarket: prezzi che si contraddicono", "esito": "no", "sharpe": "", "nota": "+0,43 centesimi a scambio, indistinguibile dal caso (t 0,3)."},
  {"idea": "Polymarket: comprare tutti i risultati a meno di un dollaro (arbitraggio)", "esito": "no", "sharpe": "", "nota": "Circa 3 dollari in tutto sui mercati aperti. Resta acceso solo come allarme."},
- {"idea": "Polymarket: sport", "esito": "no", "sharpe": "", "nota": "Nessun vantaggio dopo le commissioni."}
+ {"idea": "Polymarket: sport", "esito": "no", "sharpe": "", "nota": "Nessun vantaggio dopo le commissioni."},
+ {"idea": "Freno sul rischio totale", "esito": "paper", "sharpe": "", "nota": "Se tutte le strategie insieme oscillano oltre l'1,2% al giorno, le taglie scendono. A taglia piena: calo massimo dal 27% al 16%, giorni oltre −4% da 57 a 7, guadagno dal 115% al 67% l'anno. Il guadagno per ogni punto di calo resta quasi uguale, appena peggio: è un'assicurazione. Alle taglie di oggi non cambia quasi nulla."},
+ {"idea": "Freno calcolato moneta per moneta", "esito": "no", "sharpe": "", "nota": "Costa troppo: a taglia piena il guadagno scende dal 116% al 53% l'anno e il calo massimo solo dal 27% al 20%."},
+ {"idea": "Rimbalzo più grande nei crolli più violenti", "esito": "no", "sharpe": "", "nota": "Non migliora il guadagno rispetto a una taglia fissa."},
+ {"idea": "Tendenza: dare a ogni moneta lo stesso rischio", "esito": "no", "sharpe": "1,86 e 0,96", "nota": "Peggio di com'è adesso (1,90 e 1,12)."},
+ {"idea": "Dare a ogni strategia lo stesso rischio", "esito": "no", "sharpe": "2,64 e 0,83", "nota": "Peggio di com'è adesso (3,16 e 1,88)."},
+ {"idea": "Vendere la paura su Bitcoin ed Ether (volatilità)", "esito": "no", "sharpe": "1,22 e −0,31", "nota": "Guadagna nella prima metà della storia e perde nella seconda."},
+ {"idea": "Ordini pazienti per le strategie lente", "esito": "chiavi", "sharpe": "", "nota": "Aspettando un prezzo migliore si risparmiano circa 2 punti base a scambio. Provato, non ancora acceso."},
+ {"idea": "Volumi finti sui mercati del desk", "esito": "no", "sharpe": "", "nota": "Nessuna traccia sui mercati e sulle monete che usiamo: non c'è niente da filtrare."},
+ {"idea": "Polymarket contro bookmaker, Betfair e Kalshi", "esito": "no", "sharpe": "", "nota": "Contro i bookmaker perde circa il 10% per dollaro. La differenza migliore con Kalshi vale lo 0,26%, su 83 dollari al massimo."}
 ]

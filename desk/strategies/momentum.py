@@ -135,11 +135,15 @@ class Shadow(Portfolio):
 
 class Rebound(Portfolio):
     name = label = "rimbalzo"
-    gross = 2.0                                          # in posizione l'1% del tempo: quando capita deve contare
+    # Sempre 0,2 volte il capitale, in ogni stadio. Di più è peggio: nei crolli il prezzo scende ancora prima di risalire, e il
+    # limite del 2% sulla perdita di giornata chiuderebbe tutto sul minimo. Il 10/10/2025 a 0,5 volte un +32% diventava una perdita.
+    gross = 0.8
+    max_mult = 0.25
     gap = 0.005
-    max_dd = 0.06
+    max_dd = 0.03
     fixed = True
     evidence = ("compra i crolli estremi delle 13 monete più scambiate, scelte mese per mese e delistate comprese: Sharpe 1,13 nel 2020-22 e 0,86 nel 2023-26. "
+                "A 0,2 volte il capitale il limite di perdita di giornata non sarebbe mai scattato: circa +5% l'anno. "
                 "Il 69% del guadagno viene da 5 giorni; con esecuzione lenta e cara resta quasi zero fuori dai crolli più grandi")
 
     def __init__(self, path: Path = ROOT / "var/signals/rimbalzo.json") -> None:
