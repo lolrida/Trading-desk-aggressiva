@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VAR = ROOT / "var"
 STATE = VAR / "state"
 HIST = STATE / "history.jsonl"
+SHOW = 30                                                # giorni di cui l'app mostra il guadagno
 PAGE = Path(__file__).with_name("page.html")
 LOUD = {                                                 # evento del journal: (livello, tema, titolo sul telefono). Del kill il telefono lo sa già dal controllore: una volta basta
     "KILL": ("KILL", "servizio", ""), "error": ("ERRORE", "emergenze", "Errore nel desk"), "reject": ("ERRORE", "emergenze", "Ordine rifiutato"),
@@ -128,8 +129,29 @@ class Monitor:
                     self.h.append(orjson.loads(line))
                 except orjson.JSONDecodeError:
                     pass
+        old = read(STATE / "days.json") or {"cut": len(self.h) == self.h.maxlen, "ends": {}}
+        self.cut: bool = old["cut"]                      # della storia manca l'inizio: il primo giorno che si vede serve solo da punto di partenza
+        self.ends: dict[int, list] = {int(d): x for d, x in old["ends"].items()} | {int(r[0] // 86400): [r[0], r[3]] for r in self.h}
 
     # ------------------------------------------------------------------ dati
+    def close(self, rec: list) -> None:
+        """L'ultima riga di un giorno UTC è la sua chiusura. Quando ne comincia uno nuovo quelle di prima si salvano: la storia fitta copre solo dieci giorni."""
+        d = int(rec[0] // 86400)
+        if self.ends and d not in self.ends:
+            f = STATE / "days.json"
+            f.with_suffix(".tmp").write_text(json.dumps({"cut": self.cut, "ends": self.ends}))
+            os.replace(f.with_suffix(".tmp"), f)
+        self.ends[d] = [rec[0], rec[3]]
+
+    def gains(self) -> list[list]:
+        """[inizio del giorno UTC, guadagno, {strategia: guadagno}], dal più vecchio a oggi. Quello che è cambiato a desk spento va al giorno in cui è tornato."""
+        out, was = [], {}
+        for d, (_, pnl) in sorted(self.ends.items()):
+            g = {k: round(v - was.get(k, 0.0), 2) for k, v in pnl.items()}
+            out.append([d * 86400, round(sum(g.values()), 2), g])
+            was |= pnl
+        return out[self.cut:][-SHOW:]
+
     def state(self) -> dict:
         now, ns = time.time(), nodes()
         E, C, day = (sum(n[k] for n in ns) for k in ("equity", "capital", "day_pnl"))
@@ -177,6 +199,7 @@ class Monitor:
                 self.h.append(rec)
                 with HIST.open("ab") as f:
                     f.write(orjson.dumps(rec) + b"\n")
+                self.close(rec)
             await asyncio.sleep(15)
 
     async def watch_factory(self) -> None:
@@ -285,13 +308,16 @@ def app(port: int) -> web.Application:
         r = r[::k] + ([r[-1]] if r and (len(r) - 1) % k else [])
         return web.Response(body=orjson.dumps(r), content_type="application/json")
 
+    async def days(_):
+        return web.Response(body=orjson.dumps(m.gains()), content_type="application/json")
+
     async def kill(req):
         if req.headers.get("X-Desk") != "kill":           # un modulo HTML di un altro sito non può mettere questa intestazione
             raise web.HTTPForbidden(text="richiesta non valida")
         (VAR / "KILL").write_text("pulsante della dashboard")
         return web.json_response({"ok": True})
     a = web.Application(middlewares=[guard])
-    a.add_routes([web.get("/", page), web.get("/api/state", state), web.get("/api/history", history), web.post("/api/kill", kill)])
+    a.add_routes([web.get("/", page), web.get("/api/state", state), web.get("/api/history", history), web.get("/api/days", days), web.post("/api/kill", kill)])
 
     async def bg(_):
         ts = [asyncio.create_task(m.keep(n, f)) for n, f in (("storico", m.sample), ("fabbrica", m.watch_factory), ("avvisi", m.tail), ("telegram", m.telegram))]

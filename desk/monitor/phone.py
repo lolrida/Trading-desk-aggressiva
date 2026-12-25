@@ -135,7 +135,7 @@ def curve(rows: list) -> dict | None:
 
 def group(e: dict) -> str:
     k = e["kind"]
-    if k == "cancel" or k == "order" and e.get("order") == "maker":
+    if k == "cancel" or k == "order" and e.get("order") == "maker" or k == "signal" and e.get("weights") == {}:      # anche chi ricalcola e resta fermo, ogni pochi minuti
         return "routine"
     if k in ("order", "fill", "episode", "settle", "convert", "income"):
         return "quotazioni" if e.get("strategy") in names.MAKERS else "operazioni"
@@ -255,7 +255,7 @@ class Phone:
             self.state = await self.local("/api/state")
             return overview(self.state)
         if name == "grafico":
-            return {str(h): curve(await self.local(f"/api/history?h={h}")) for h in RANGES}
+            return {str(h): curve(await self.local(f"/api/history?h={h}")) for h in RANGES} | {"giorni": await self.local("/api/days")}
         if name == "ricerca":
             return trim({k: self.state.get(k) for k in ("factory", "swarm", "ideas")}) if self.state else None
         if name == "registro":
@@ -344,7 +344,7 @@ class Phone:
         if r["phones"] is not None:                          # un dispositivo in più, in meno o con altre scelte
             for p in r["phones"] if self.known is not None else []:
                 if p["id"] not in self.known:                # l'invito vale più volte: se lo usa qualcun altro, si deve sapere
-                    self.al.send(f"Si è collegato al desk: {p['name']}. Se non lo riconosci, scollegalo dalla campanella dell'app.", topic="emergenze", title="Dispositivo nuovo", dedup=0)
+                    self.al.send(f"Si è collegato al desk: {p['name']}. Se non lo riconosci, scollegalo dalle Impostazioni dell'app.", topic="emergenze", title="Dispositivo nuovo", dedup=0)
             self.known = {p["id"] for p in r["phones"]}
             self.phones, self.rev, self.wills_at = r["phones"], r["rev"], 0.0
         if self.watch != r["watch"]:
@@ -467,7 +467,7 @@ async def _command(b: Bridge, show: bool, drop: str | None, test: bool) -> int:
         al, on = Alerts(), [p for p in ps if p["sub"]]
         for p in on:
             al.to(p, *TEST).join()
-        print(f"mandata a {len(on)} dispositiv{'o' if len(on) == 1 else 'i'}" if on else "nessun dispositivo ha acceso le notifiche: si accendono dall'app, dalla campanella")
+        print(f"mandata a {len(on)} dispositiv{'o' if len(on) == 1 else 'i'}" if on else "nessun dispositivo ha acceso le notifiche: si accendono dall'app, negli Avvisi")
         return 0 if on else 1
     hit = [p for p in ps if p["name"].lower() == drop.lower() or p["id"].startswith(drop.lower())]
     if len(hit) != 1:

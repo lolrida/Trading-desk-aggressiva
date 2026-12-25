@@ -73,7 +73,19 @@ envs/desk/bin/python -m desk telefono
 
 Inquadra il codice con la fotocamera dell'iPhone e apri il link in Safari. Poi Condividi, *Aggiungi alla schermata Home*, e apri Desk da lì: si collega da sola. Se l'app chiede un invito, copia il link e toccaci *Incolla l'invito*. Vale per cinque dispositivi, perché sull'iPhone Safari e l'icona hanno memorie separate e contano come due, e scade dopo un'ora. Quando si collega qualcuno, gli altri ricevono un avviso. I dispositivi possono essere dieci.
 
-Su Android e sul computer apri il link e tocca *Collega*. Se il browser sa installarla, il pulsante è in fondo agli avvisi (la campanella).
+Su Android e sul computer apri il link e premi *Collega il desk*. Se il browser sa installarla, il pulsante è nelle Impostazioni.
+
+Da un dispositivo già collegato se ne aggiunge un altro senza terminale: *Impostazioni*, *Collega un altro dispositivo*. Il link vale 15 minuti.
+
+### Modificare il sito
+
+`app/` si genera da `web/` (React e TypeScript) e non si tocca a mano:
+
+```bash
+cd web && npm ci --ignore-scripts && npm run build
+```
+
+Le parole semplici stanno in `web/src/core/plain.ts`; i termini del mestiere restano solo dentro *Dettagli tecnici*, e una prova lo controlla. I componenti in `web/src/affectui` sono copie di [affectUI](https://github.com/flohoeller/affectui) (MIT) e non si modificano. Le licenze sono in `app/licenze.txt`.
 
 | Opzione di `telefono` | Cosa fa |
 |---|---|
@@ -193,13 +205,13 @@ Se dopo 30 secondi resta aperto qualcosa, arriva un avviso. Le azioni si possono
 
 | Strategia | Idea | Stato |
 |---|---|---|
-| Momentum | segue la forza relativa fra le crypto più scambiate | confermata su dati mai visti |
-| Comitato di agenti | sei agenti votano su Bitcoin ed Ether una volta al giorno | taglia ridotta |
-| Fabbrica | formule trovate dalla ricerca automatica | taglia ridotta |
+| Segue la tendenza | segue la forza relativa fra le crypto più scambiate | confermata su dati mai visti |
+| Squadra di agenti | sei agenti votano su Bitcoin ed Ether una volta al giorno | taglia ridotta |
+| Formule automatiche | formule trovate dalla ricerca automatica | taglia ridotta |
 | Rimbalzo dai crolli | compra i crolli estremi, quasi sempre ferma | taglia minima |
 | Premi Polymarket | quota sui mercati di previsione che pagano la liquidità | taglia ridotta |
-| Market making | quota fra due mercati dello stesso titolo | non dimostrato, taglia minima |
-| Funding azionario | vende il perpetual e compra l'azione vera, incassa il funding | aspetta le chiavi Alpaca |
+| Compra e rivendi | quota fra due mercati dello stesso titolo | non dimostrato, taglia minima |
+| Interessi sulle azioni | vende il perpetual e compra l'azione vera, incassa il funding | aspetta le chiavi Alpaca |
 
 Una strategia può avere due gambe in due nodi diversi, come il funding azionario. In quel caso i limiti di perdita guardano le due gambe insieme.
 

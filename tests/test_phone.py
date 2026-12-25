@@ -75,6 +75,13 @@ def test_quotes_do_not_push_out_what_matters(tmp_path):
     assert [e["ts"] for e in log.fresh] == [10_000.0]                                  # la riga a metà si salta, quella dopo no
 
 
+def test_a_strategy_that_stays_out_does_not_fill_the_signals():
+    """Chi aspetta un crollo ricalcola ogni pochi minuti e resta fermo: in un giorno sono centinaia di righe uguali, e coprirebbero i segnali veri."""
+    signal = lambda n: {"kind": "signal", "strategy": "momentum", "reason": f"nuovi pesi, momentum: {n} posizioni", "weights": {f"C{i}": 0.1 for i in range(n)}}
+    assert [phone.group(signal(n)) for n in (0, 1, 12)] == ["routine", "segnali", "segnali"]
+    assert phone.group({"kind": "stale_signal", "strategy": "momentum", "reason": "vecchio di 9 ore"}) == "segnali"
+
+
 def test_forty_fills_are_one_notification():
     t = phone.Trades()
     for k in range(40):
@@ -83,11 +90,11 @@ def test_forty_fills_are_one_notification():
     t.add({"kind": "fill", "strategy": "xmm", "instrument": "x:NVDA-USD-PERP.HYPERLIQUID", "side": 1, "qty": 1, "px": 1}, 104.0)
     assert t.ready(110.0) == []                                                        # potrebbero arrivarne altri
     (title, text), = t.ready(130.0)
-    assert title == "Momentum: 40 operazioni" and text.startswith("Comprati: C4 $168, C6 $160, ") and "e altri 1" in text and "Venduti: C0 $120" in text and text.endswith("Chiuse: C0 +$7,08")
+    assert title == "Segue la tendenza: 40 operazioni" and text.startswith("Comprati: C4 $168, C6 $160, ") and "e altri 1" in text and "Venduti: C0 $120" in text and text.endswith("Chiuse: C0 +$7,08")
     assert t.ready(999.0) == []
     for k in range(10):                                                                # un flusso continuo non rimanda all'infinito
         t.add({"kind": "fill", "strategy": "sciame", "instrument": "BTC-USD-PERP.HYPERLIQUID", "side": -1, "qty": 1, "px": 50.0}, 200.0 + 10 * k)
-    assert t.ready(291.0) == [("Comitato di agenti: 10 operazioni", "Venduti: BTC $500")]
+    assert t.ready(291.0) == [("Squadra di agenti: 10 operazioni", "Venduti: BTC $500")]
 
 
 def test_notices_keep_their_lines_together(tmp_path, monkeypatch):
@@ -229,6 +236,7 @@ def test_the_phone_sees_the_same_numbers_as_the_dashboard(desk):
             d, have = k.docs()
             assert set(d) == {"ora", "avvisi", "registro", "grafico", "ricerca", "nomi"} and d["nomi"]["strategies"] == names.STRATEGIES
             assert d["ora"]["equity"] == 74_996.16 and d["ora"]["positions"][0]["notional"] == 1000 and "journal" not in d["ora"]
+            assert set(d["grafico"]) == {str(h) for h in phone.RANGES} | {"giorni"}
             (k.d / "state/status-hl.json").write_text(json.dumps(status(time.time(), equity=80_000.0)))
             p.sent["ora"] = (0.0, p.sent["ora"][1])
             await p.cycle()
@@ -368,10 +376,10 @@ def test_a_new_device_is_announced(desk):
             assert said == []                                                          # al primo avvio non si sa chi c'era già
             await k.pair("Mac", "m" * 43)
             await p.cycle()
-            assert said == [("Dispositivo nuovo", "Si è collegato al desk: Mac. Se non lo riconosci, scollegalo dalla campanella dell'app.", "emergenze")]
+            assert said == [("Dispositivo nuovo", "Si è collegato al desk: Mac. Se non lo riconosci, scollegalo dalle Impostazioni dell'app.", "emergenze")]
             await k.pair("iPad", "p" * 43)
             await phone.Phone(k.b, k.al, k.d, 18_787).cycle()                          # entrato mentre il desk era spento: si dice al ritorno
-            assert [x[1] for x in said[1:]] == ["Si è collegato al desk: iPad. Se non lo riconosci, scollegalo dalla campanella dell'app."]
+            assert [x[1] for x in said[1:]] == ["Si è collegato al desk: iPad. Se non lo riconosci, scollegalo dalle Impostazioni dell'app."]
     asyncio.run(go())
 
 

@@ -611,6 +611,41 @@ def test_daily_report_is_about_the_day_that_just_ended():
     assert daily(h, m + 3 * 86_400 + 310, ss) is None and daily([], m, ss) is None        # ieri era spento: niente da raccontare
 
 
+def test_the_gain_of_each_day_outlives_the_short_history(mon, tmp_path):
+    """La storia fitta copre dieci giorni: le chiusure restano in un file loro, e un riavvio non le perde."""
+    m, row = 1_800_000_000 // 86400, lambda d, **p: [d * 86400 + 86_390.0, 100_000.0 + sum(p.values()), 100_000.0, p]
+    hist, days = tmp_path / "state/h.jsonl", tmp_path / "state/days.json"
+    write = lambda *rs: hist.write_text("".join(json.dumps(r) + "\n" for r in rs))
+
+    write([m * 86400 + 5.0, 99_000.0, 100_000.0, {"a": -1000.0}], row(m, a=10.0), row(m + 1, a=25.0, b=-5.0))
+    a = server.Monitor()
+    assert a.gains() == [[m * 86400, 10.0, {"a": 10.0}], [(m + 1) * 86400, 10.0, {"a": 15.0, "b": -5.0}]]      # conta la chiusura, non quello che è successo in mezzo
+    a.close(row(m + 1, a=26.0, b=-5.0))
+    assert not days.exists() and a.gains()[-1][1] == 11.0                                 # il giorno in corso si aggiorna in memoria
+    a.close(row(m + 2, a=26.0))
+    assert days.exists() and a.gains()[-1] == [(m + 2) * 86400, 0.0, {"a": 0.0}]
+    a.close(row(m + 5, a=30.0, b=-2.0))                                                   # per due giorni il desk è rimasto spento
+    write(row(m + 5, a=30.0, b=-2.0))                                                     # più tardi: la storia fitta non ha più i primi giorni
+    b = server.Monitor()
+    assert [(d[0] // 86400 - m, d[1]) for d in b.gains()] == [(0, 10.0), (1, 11.0), (2, 0.0), (5, 7.0)]        # quello che è cambiato da spento va al giorno in cui è tornato
+    days.write_text("rovinato")
+    assert [d[0] // 86400 - m for d in server.Monitor().gains()] == [5]
+    for d in range(6, 60):
+        b.close(row(m + d, a=30.0 + d))
+    assert len(b.gains()) == server.SHOW and b.gains()[-1][0] == (m + 59) * 86400 and b.gains()[-1][1] == 1.0
+
+
+def test_the_first_day_seen_is_not_the_first_day_lived(mon, tmp_path):
+    """Se della storia manca l'inizio, il primo giorno che si vede serve solo da punto di partenza: il suo totale non è il guadagno di quel giorno."""
+    m = 1_800_000_000 // 86400 * 86400
+    (tmp_path / "state/h.jsonl").write_text("".join(json.dumps([m + 15.0 * i, 0.0, 0.0, {"a": 500.0 + (i >= 5760)}]) + "\n" for i in range(60_001)))
+    a = server.Monitor()
+    assert [(d[0] - m) // 86400 for d in a.gains()] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] and [d[1] for d in a.gains()] == [1.0] + [0.0] * 9
+    a.close([m + 11 * 86400.0, 0.0, 0.0, {"a": 501.0}])
+    (tmp_path / "state/h.jsonl").write_text("")
+    assert len(server.Monitor().gains()) == 10                                            # vale anche dopo un riavvio
+
+
 def test_health_is_about_what_should_be_running(tmp_path, monkeypatch, capsys):
     """Lo chiede il server dopo un aggiornamento. 0: tutto bene da un minuto; 10: sta partendo; 11: qualcosa è caduto, e bisogna tornare indietro subito; 1: spento."""
     f = tmp_path / "state/services.json"

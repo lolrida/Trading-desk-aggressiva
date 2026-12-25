@@ -1,5 +1,6 @@
-# codice di terzi e ambienti: si ricreano con scripts/fetch_vendor.sh e scripts/setup_envs.sh
+# codice di terzi e ambienti: si ricreano con scripts/fetch_vendor.sh, scripts/setup_envs.sh e, per il sito, npm ci in web/
 /vendor/
+/web/node_modules/
 /envs/*
 !/envs/locks/
 # dati, log, stato runtime

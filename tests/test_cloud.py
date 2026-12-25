@@ -125,6 +125,45 @@ def test_a_device_can_be_thrown_out(c):
     assert c.rpc("phones", DESK) == []
 
 
+def invite(c, who, code, n=3, **k):
+    """Quello che manda un dispositivo quando ne invita un altro: solo le impronte dei biglietti e la busta."""
+    return c.rpc("invite", who, {"hashes": [hashlib.sha256(f"{code}{i}".encode()).hexdigest() for i in range(n)], "box": "busta di " + code} | k)
+
+
+def test_a_device_can_let_in_another(c):
+    join(c)
+    assert invite(c, IPHONE, "pc")["me"]["name"] == "iPhone"
+    r = c.rpc("pair", MAC, {"code": "pc0", "name": "Mac"})
+    assert r["box"] == "busta di pc" and [p["name"] for p in c.rpc("view", MAC, {"phones": True})["phones"]] == ["iPhone", "Mac"]
+    refused(410, c.rpc, "pair", "x" * 43, {"code": "pc0"})
+    left = c.sql("select round(extract(epoch from max(expires) - now()) / 60) from trading_desk.code")
+    assert left == "15" and c.sql("select count(*) from trading_desk.code") == "2"
+    c.sql("update trading_desk.code set expires = now()")
+    refused(410, c.rpc, "pair", "x" * 43, {"code": "pc1"})
+
+
+def test_one_invite_at_a_time_and_none_from_who_is_thrown_out(c):
+    me = join(c)["view"]["me"]["id"]
+    c.rpc("code", DESK, {"hash": hashlib.sha256(b"dal terminale").hexdigest(), "ttl": 60, "box": "b"})
+    invite(c, IPHONE, "primo")
+    invite(c, IPHONE, "secondo")
+    refused(410, c.rpc, "pair", MAC, {"code": "primo0"})                                  # uno nuovo annulla quello di prima
+    c.rpc("pair", MAC, {"code": "secondo0", "name": "Mac"})
+    c.rpc("forget", MAC, {"id": me})
+    refused(410, c.rpc, "pair", "x" * 43, {"code": "secondo1"})                           # chi è stato scollegato non rientra con un invito che si era lasciato
+    c.rpc("pair", "x" * 43, {"code": "dal terminale"})                                    # quelli del desk valgono ancora
+
+
+def test_an_invite_must_be_well_made(c):
+    join(c)
+    good = hashlib.sha256(b"x").hexdigest()
+    for bad in ({}, {"hashes": []}, {"hashes": "no", "box": "b"}, {"hashes": {"0": good}, "box": "b"}, {"hashes": [good] * 4, "box": "b"}, {"hashes": [good], "box": ""},
+                {"hashes": [good]}, {"hashes": [good, None], "box": "b"}, {"hashes": [good[:-2]], "box": "b"}, {"hashes": ["zz" + good[2:]], "box": "b"}, {"hashes": None, "box": "b"}):
+        refused(400, c.rpc, "invite", IPHONE, bad)
+    refused(401, c.rpc, "invite", MAC, {"hashes": [good], "box": "b"})
+    assert c.sql("select count(*) from trading_desk.code") == "0"
+
+
 # ---------------------------------------------------------------------- dati e comandi
 def test_only_what_changed_travels(c):
     join(c)

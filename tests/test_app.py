@@ -1,8 +1,9 @@
-"""L'app del telefono in un browser vero, con il ponte vero (un PostgreSQL temporaneo) e il servizio vero: di finto ci sono solo i dati del desk e la consegna delle notifiche.
+"""Il sito, da telefono e da PC, in un browser vero, con il ponte vero (un PostgreSQL temporaneo) e il servizio vero: di finto ci sono solo i dati del desk e la consegna delle notifiche.
 
 Servono Node, Playwright con il suo Chromium e PostgreSQL. Se mancano, queste prove si saltano dicendolo.
 """
 import asyncio
+import hashlib
 import json
 import math
 import re
@@ -24,8 +25,8 @@ from tests.test_push import Browser
 
 APP = Path(__file__).resolve().parents[1] / "app"
 SECRET = push.b64(bytes(range(32)))
-PROVE = ("abbina", "usato", "iphone", "incolla", "smemorato", "schermate", "ostile", "grafico", "notifiche", "avviso", "rifiuto", "risveglio", "scollegata", "senza_rete", "aggiorna", "fermo", "ritira", "ferma_senza_rete", "ferma")
-KIND = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+PROVE = ("abbina", "usato", "iphone", "incolla", "smemorato", "schermate", "pc", "invita", "ostile", "grafico", "notifiche", "avviso", "rifiuto", "risveglio", "scollegata", "senza_rete", "aggiorna", "fermo", "ritira", "ferma_senza_rete", "ferma")
+KIND = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".txt": "text/plain"}
 
 
 def strategy(name: str, pnl: float, **k) -> dict:
@@ -153,7 +154,7 @@ class Bench:
         return [self.me.open(r["body"]) for r in self.sent]
 
     async def do_messaggio(self):
-        return push.message("Momentum: ferma", "perdita del giorno", alerts.app("avvisi"), badge=3).decode()
+        return push.message("Segue la tendenza: ferma", "perdita del giorno", alerts.app("avvisi"), badge=3).decode()
 
     async def do_versione(self):
         self.version += 1
@@ -183,7 +184,7 @@ def esiti(tmp_path_factory, request):
         mp.setattr(push, "deliver", lambda r: x.sent.append(r) or 201)
         try:
             url = asyncio.run_coroutine_threadsafe(x.up(), loop).result(20)
-            p = subprocess.run([node, str(Path(__file__).with_name("app.cjs")), url, x.bridge, ",".join(scelte)], capture_output=True, text=True, timeout=170)
+            p = subprocess.run([node, str(Path(__file__).with_name("app.cjs")), url, x.bridge, ",".join(scelte)], capture_output=True, text=True, timeout=240)
         finally:
             asyncio.run_coroutine_threadsafe(x.down(), loop).result(20)
             loop.call_soon_threadsafe(loop.stop)
@@ -197,6 +198,23 @@ def esiti(tmp_path_factory, request):
 @pytest.mark.parametrize("nome", PROVE)
 def test_app(esiti, nome):
     assert esiti[nome] is None, esiti[nome]
+
+
+def test_the_app_online_is_built_from_these_sources():
+    """L'impronta scritta in app/ è quella dei sorgenti in web/: chi li cambia deve ricostruire (cd web && npm run build)."""
+    web_, h = APP.parent / "web", hashlib.sha256()
+    files = {"build.mjs", "package-lock.json"} | {f.relative_to(web_).as_posix() for f in (web_ / "src").rglob("*") if f.is_file()}
+    for f in sorted(files, key=lambda x: x.encode("utf-16-be")):
+        h.update(f.encode() + b"\0" + (web_ / f).read_bytes() + b"\0")
+    for f in ("app.js", "app.css"):
+        assert f"({h.hexdigest()[:16]})" in (APP / f).read_text()[:200], f"{f} non viene da questi sorgenti: cd web && npm run build"
+
+
+def test_every_strategy_is_explained_in_plain_words():
+    from desk.monitor import names
+    t = (APP.parent / "web/src/core/plain.ts").read_text()
+    about, guards = t[t.index("export const ABOUT"):t.index("const PART")], t[t.index("export const GUARDS"):t.index("export type Calm")]
+    assert set(re.findall(r"^  (\w+): \{ line:", about, re.M)) == set(names.STRATEGIES) and set(re.findall(r"^  '([^']+)': \{", guards, re.M)) == set(names.LIMITS)
 
 
 def test_the_two_manifests_differ_only_where_they_must():

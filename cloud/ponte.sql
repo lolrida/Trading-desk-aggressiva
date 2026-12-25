@@ -47,6 +47,7 @@ create table if not exists trading_desk.phone (
   sub   jsonb,                                             -- dove mandare le notifiche, se sono accese
   prefs jsonb not null default '{}'
 );
+alter table trading_desk.code add column if not exists phone uuid references trading_desk.phone on delete cascade;      -- il dispositivo che ha fatto l'invito: scollegato lui, i suoi inviti non valgono più
 create table if not exists trading_desk.command (
   id    bigint generated always as identity primary key,
   kind  text not null check (kind in ('stop', 'test')),
@@ -263,6 +264,7 @@ language plpgsql set search_path = '' as $$
 declare
   t timestamptz := clock_timestamp();
   d trading_desk.desk;
+  h bytea[];                                               -- le impronte dei biglietti di un invito
 begin
   if op = 'device' then
     if body ? 'sub' and jsonb_typeof(body->'sub') <> 'null' and not trading_desk.push_host(body->'sub'->>'endpoint') then
@@ -275,6 +277,11 @@ begin
       select op, p.id, p.name where not exists (select from trading_desk.command where kind = op and taken is null and (op = 'stop' or phone = p.id));
   elsif op = 'cancel' then                                 -- si ritira solo un blocco che il desk non ha ancora ricevuto
     delete from trading_desk.command where kind = 'stop' and taken is null;
+  elsif op = 'invite' then                                 -- per collegare un altro dei propri dispositivi: dura un quarto d'ora, e uno nuovo annulla quello di prima
+    select array_agg(case when x ~ '^[0-9a-f]{64}$' then decode(x, 'hex') end) into h from jsonb_array_elements_text(case when jsonb_typeof(body->'hashes') = 'array' then body->'hashes' else '[]' end) x;
+    if h is null or cardinality(h) > 3 or array_position(h, null) is not null or coalesce(body->>'box', '') = '' then perform trading_desk.fail(400, 'invito non valido'); end if;
+    delete from trading_desk.code where expires < t or phone = p.id;
+    insert into trading_desk.code select distinct x, t + interval '15 minutes', from_phone.body->>'box', p.id from unnest(h) x;
   elsif op = 'forget' then
     delete from trading_desk.phone where id::text = coalesce(body->>'id', p.id::text);
     update trading_desk.desk set rev = rev + 1 where one;
