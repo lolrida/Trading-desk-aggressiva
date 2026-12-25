@@ -30,6 +30,7 @@ class DeskLimits:
     max_daily_loss: float = 0.04          # kill-switch: chiude tutto e blocca
     soft_daily_loss: float = 0.02         # oltre questa soglia le nuove size si dimezzano
     max_drawdown: float = 0.15            # dal massimo storico: kill-switch, riarmo solo manuale
+    target_daily_vol: float = 0.012       # oscillazione giornaliera stimata: oltre, tutte le taglie scendono in proporzione (desk.core.brake)
     max_heat: float = 0.10                # somma delle perdite agli stop di tutto ciò che è aperto o in coda
     max_gross_leverage: float = 6.0       # nozionale lordo totale / equity
     max_cluster_net: float = 3.0          # esposizione netta per cluster correlato / equity

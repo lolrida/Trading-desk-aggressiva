@@ -22,9 +22,11 @@ from nautilus_trader.live import LiveExecutionEngineConfig, LiveNode
 from nautilus_trader.model import AccountId, AccountType, BookType, Money, TraderId, Venue
 
 from ..core import gate
+from ..core.brake import Brake
 from ..core.desk import Desk
 from ..core.journal import Journal, recent
 from ..core.killswitch import KillSwitch
+from ..core.limits import DESK_LIMITS
 from ..core.types import Instrument
 from ..data.arrears import Collector
 from ..strategies.carry import Carry
@@ -123,7 +125,7 @@ def alphas() -> list[tuple[object, str]]:
     pairs = [(iid(b), iid(a)) for a, b in u["cross_dex_pairs"] if b.startswith("io:") and a.startswith("xyz:")]
     return [(Momentum(), "PROBATION"), (Factory(), "INCUBATION"), (Swarm(), "INCUBATION"), (Shadow(), "INCUBATION"),
             (Rebound(), "INCUBATION"), (Carry(), "PROBATION"),
-            (CrossMM(pairs, edge=6.0, hedge=1.0, life=4.0, tol=1.0), "INCUBATION")]
+            (CrossMM(pairs, edge=6.0, hedge=1.0, life=4.0, tol=1.0, storm=0.75), "INCUBATION")]
 
 
 def build(capital: float, fresh: bool, latency: float) -> tuple[LiveNode, Host]:
@@ -134,7 +136,7 @@ def build(capital: float, fresh: bool, latency: float) -> tuple[LiveNode, Host]:
     j = Journal(VAR / "journal")
     kill = KillSwitch(VAR)
     br = NautilusBroker()
-    desk = Desk(capital, br, j, kill)
+    desk = Desk(capital, br, j, kill, brake=Brake.from_file(DESK_LIMITS.target_daily_vol, ROOT / "config/freno.json"))
     tab = fee_table()
     fees = HyperliquidFees(dict(tab))
     al = alphas()

@@ -139,7 +139,7 @@ def group(e: dict) -> str:
         return "routine"
     if k in ("order", "fill", "episode", "settle", "convert", "income"):
         return "quotazioni" if e.get("strategy") in names.MAKERS else "operazioni"
-    if k in ("KILL", "risk_deny", "strategy_stop", "flatten", "reject", "error", "orphan"):
+    if k in ("KILL", "risk_deny", "strategy_stop", "flatten", "reject", "error", "orphan", "brake"):
         return "rischio"
     if k in ("signal", "stale_signal", "allocator", "alpha_start", "universe", "missing_instruments"):
         return "segnali"

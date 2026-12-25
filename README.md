@@ -187,8 +187,11 @@ Sono scritti in [`desk/core/limits.py`](desk/core/limits.py), non in un file di 
 | Rischio totale agli stop | 10% del capitale | ordine ridotto o rifiutato |
 | Leva lorda | 6x (crypto 4x, valute 6x, indici 5x, azioni 3x) | ordine ridotto o rifiutato |
 | Perdita di giornata di una strategia | 2% | quella strategia si ferma fino a domani |
+| Oscillazione giornaliera stimata | 1,2% | tutte le taglie delle strategie qui sotto scendono in proporzione |
 | Mercato di previsione singolo | 3% del capitale | ordine ridotto o rifiutato |
 | Ordini impazziti, dati fermi, conti che non tornano, disco pieno | – | kill-switch |
+
+Il freno sull'oscillazione ([`desk/core/brake.py`](desk/core/brake.py)) riduce e basta, non alza mai una taglia. Guarda come si sono mosse nell'ultimo anno le quattro strategie del nodo Hyperliquid che tengono posizioni per giorni: tendenza, formule, squadra di agenti e rimbalzo. L'anno di partenza viene dallo storico (`config/freno.json`, scritto da `python -m desk.research.brake --scrivi`), poi lo sostituiscono i giorni veri. Chi non ha uno storico non entra nella stima, ma si riduce con gli altri.
 
 Un controllore separato (`watchdog`) rilegge tutto da fuori e può far scattare il blocco anche se un nodo è bloccato.
 
@@ -208,9 +211,9 @@ Se dopo 30 secondi resta aperto qualcosa, arriva un avviso. Le azioni si possono
 | Segue la tendenza | segue la forza relativa fra le crypto più scambiate | confermata su dati mai visti |
 | Squadra di agenti | sei agenti votano su Bitcoin ed Ether una volta al giorno | taglia ridotta |
 | Formule automatiche | formule trovate dalla ricerca automatica | taglia ridotta |
-| Rimbalzo dai crolli | compra i crolli estremi, quasi sempre ferma | taglia minima |
+| Rimbalzo dai crolli | compra i crolli estremi, quasi sempre ferma | al massimo 0,2 volte il capitale |
 | Premi Polymarket | quota sui mercati di previsione che pagano la liquidità | taglia ridotta |
-| Compra e rivendi | quota fra due mercati dello stesso titolo | non dimostrato, taglia minima |
+| Compra e rivendi | quota fra due mercati dello stesso titolo, più lontano quando il prezzo corre | non dimostrato, taglia minima |
 | Interessi sulle azioni | vende il perpetual e compra l'azione vera, incassa il funding | aspetta le chiavi Alpaca |
 
 Una strategia può avere due gambe in due nodi diversi, come il funding azionario. In quel caso i limiti di perdita guardano le due gambe insieme.

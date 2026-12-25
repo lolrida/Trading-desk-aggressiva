@@ -11,6 +11,7 @@ from collections import defaultdict
 from typing import Protocol
 
 from .allocator import Allocator
+from .brake import Brake
 from .journal import Journal
 from .killswitch import KillSwitch
 from .ledger import Ledger
@@ -55,8 +56,8 @@ class Alpha:
         return p.qty if p else 0.0
 
     def budget(self) -> float:
-        """Nozionale lordo a disposizione adesso, in dollari: cresce solo se l'edge è confermato."""
-        return self.d.risk.equity(self.d.now()) * self.gross * self.d.alloc.multiplier(self.name)
+        """Nozionale lordo a disposizione adesso, in dollari: cresce solo se l'edge è confermato, cala se il desk intero oscilla troppo."""
+        return self.d.risk.equity(self.d.now()) * self.gross * self.d.alloc.multiplier(self.name) * self.d.braking()
 
 
 class Order:
@@ -72,11 +73,13 @@ SLIP_CAP = {"crypto": 10e-4, "fx": 5e-4, "index": 5e-4, "equity": 15e-4, "commod
 
 
 class Desk:
-    def __init__(self, capital: float, broker: Broker, journal: Journal, kill: KillSwitch, *, risk: RiskEngine | None = None, prefix: str = "D"):
+    def __init__(self, capital: float, broker: Broker, journal: Journal, kill: KillSwitch, *, risk: RiskEngine | None = None, prefix: str = "D", brake: Brake | None = None):
         self.b, self.j, self.kill = broker, journal, kill
         self.lg = risk.lg if risk else Ledger(capital)
         self.risk = risk or RiskEngine(self.lg, kill, journal)
         self.alloc = Allocator(journal)
+        self.brake = brake or Brake(self.risk.D.target_daily_vol)
+        self._brake = 1.0                                     # ultimo valore scritto nel registro
         self.state = StateEngine()
         self.alphas: dict[str, Alpha] = {}
         self._by_iid: dict[str, list[Alpha]] = defaultdict(list)
@@ -100,6 +103,13 @@ class Desk:
     # ------------------------------------------------------------------ configurazione
     def now(self) -> float:
         return self.b.now()
+
+    def braking(self) -> float:
+        """Quanto resta delle taglie: 1 se il desk oscilla entro la soglia, meno se la supera."""
+        return self.brake.scale(self.sizes())
+
+    def sizes(self) -> dict[str, float]:
+        return {n: a.gross * self.alloc.multiplier(n) for n, a in self.alphas.items()}
 
     def add_instrument(self, ins: Instrument) -> None:
         self.lg.add_instrument(ins)
@@ -257,7 +267,7 @@ class Desk:
         p = self.lg.pos.get((a.name, iid))
         if p is not None and p.qty:                  # un eseguito azzera il conto (on_fill)
             k = 0 if now - at > 60 else k
-            self._tries[a.name, iid] = k + 1, now + (0.0 if k < 5 else min(5.0, 0.5 * 2 ** (k - 5)))
+            self._tries[a.name, iid] = k + 1, now + (0.0 if k < 5 else min(5.0, 0.5 * 2 ** (min(k, 9) - 5)))
 
     # ------------------------------------------------------------------ eventi di esecuzione
     def on_fill(self, oid: str, qty: float, px: float, fee: float, maker: bool, ts: float | None = None) -> None:
@@ -391,9 +401,18 @@ class Desk:
                 self.equity_curve.append((now, r["equity"]))
                 del self.equity_curve[:-20000]
             if not r["kill"]:
+                self._watch_brake()
                 for a in self.alphas.values():
                     a.on_second(now)
         return r
+
+    def _watch_brake(self) -> None:
+        k = self.braking()
+        if abs(k - self._brake) >= 0.05 or k == 1.0 != self._brake:
+            v = self.brake.vol(self.sizes())
+            self.j.log("brake", f"il desk oscilla troppo: tutte le taglie al {k:.0%}" if k < 1 else "oscillazione di nuovo normale: taglie intere",
+                       old=round(self._brake, 3), new=round(k, 3), vol=round(v, 5), limit=self.brake.target)
+            self._brake = k
 
     def _on_hour(self, now: float) -> None:
         """Funding di Hyperliquid: si paga allo scoccare dell'ora sul prezzo oracolo."""
@@ -403,6 +422,11 @@ class Desk:
                 if paid:
                     self.j.log("funding", f"funding orario {rate * 1e4:+.3f} bps", instrument=iid, paid=round(paid, 6))
         midnight = int(now) // 3600 % 24 == 0
+        if midnight:                             # il rendimento di ieri di ogni strategia, per il freno: anche a zero, se è rimasta ferma
+            B = {a.name: a.budget() for a in self.alphas.values() if a.observe == "daily" and a.name in self._hour_mark}      # le taglie di ieri: prima che qualcosa qui sotto le cambi
+            for n, x in B.items():
+                if x > 0:
+                    self.brake.add(n, int(now) // 86400 - 1, (self.lg.strategy_pnl(n) - self._hour_mark[n][0]) / x)
         for a in self.alphas.values():
             if a.observe == "daily" and midnight:
                 pnl = self.lg.strategy_pnl(a.name)
@@ -465,13 +489,13 @@ class Desk:
         return {"ts": now, "wall": time.time(), "started": self.t_start, "equity": round(E, 2), "capital": self.lg.capital,
                 "day_pnl": round(cov - self.risk.day_equity, 2), "covered": round(cov, 2), "peak": round(self.risk.peak, 2), "kill": self.kill.info if self.kill.tripped else None,
                 "exposure": {k: ({a: round(b, 2) for a, b in v.items()} if isinstance(v, dict) else round(v, 2)) for k, v in x.items()},
-                "strategies": strat, "positions": pos, "orders": len(self.orders), "counts": dict(self.counts), "latency_ms": round(self.lat * 1e3),
+                "strategies": strat, "positions": pos, "orders": len(self.orders), "counts": dict(self.counts), "brake": round(self.braking(), 3), "latency_ms": round(self.lat * 1e3),
                 "feed": round(max(0.0, now - (self.risk.last_feed or self.t_start or now)), 1),      # secondi dall'ultimo prezzo
                 "denials": dict(self.risk.denials), "fills": self.fills_ring[-60:], "curve": self.equity_curve[-3000:][::max(1, len(self.equity_curve[-3000:]) // 600)]}
 
     def dump(self) -> dict:
         return {"v": 1, "ts": self.now(), "ledger": self.lg.dump(), "risk": self.risk.dump(), "alloc": self.alloc.dump(), "seq": self._seq,
-                "curve": self.equity_curve[-20000:], "hour_mark": self._hour_mark, "hour": self._hour, "owed": self.owed}
+                "curve": self.equity_curve[-20000:], "hour_mark": self._hour_mark, "hour": self._hour, "owed": self.owed, "brake": self.brake.dump()}
 
     def load(self, d: dict) -> None:
         self.lg.load(d["ledger"])
@@ -490,6 +514,7 @@ class Desk:
         self._hour_mark = {k: tuple(v) for k, v in d["hour_mark"].items()}
         self._off = d.get("hour") or int(d["ts"]) // 3600
         self.owed = [list(x) for x in d.get("owed", [])]
+        self.brake.load(d.get("brake", {}))
 
     def close_orphans(self, taker_fee) -> int:
         """Dopo un crash il conto simulato riparte vuoto: le posizioni salvate si chiudono al prezzo corrente, fee inclusa."""

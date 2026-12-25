@@ -47,7 +47,7 @@ def test_agreed_ceilings():
     from desk.core.limits import ClassLimits, DeskLimits
     agreed = DeskLimits(max_daily_loss=0.04, soft_daily_loss=0.02, max_drawdown=0.15, max_heat=0.10, max_gross_leverage=6.0, max_cluster_net=3.0, max_strategy_daily_loss=0.02,
                         max_strategy_gross=2.5, max_trade_risk=0.01, max_orders_per_sec=20, max_orders_per_min=400, runaway_orders_per_min=900, max_consecutive_rejects=25,
-                        max_feed_silence_sec=45.0, max_ledger_mismatch=0.005, min_order_usd=10.0)
+                        max_feed_silence_sec=45.0, max_ledger_mismatch=0.005, min_order_usd=10.0, target_daily_vol=0.012)
     tighten(agreed, **asdict(DESK_LIMITS))                       # solleva se un limite di oggi è più largo
     # leva, posizione, ordine, stop di default, distanza dal prezzo, età della quota
     top = {"crypto": (4.0, 1.5, 0.50, 0.030, 0.010, 8.0), "fx": (6.0, 3.0, 1.00, 0.008, 0.004, 30.0), "index": (5.0, 2.5, 0.80, 0.015, 0.005, 20.0),
