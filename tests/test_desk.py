@@ -421,3 +421,70 @@ def test_reconcile_needs_persistence(mk):
     for _ in range(3):
         d.reconcile(100_000 + 900)
     assert d.kill.tripped and d.kill.info["code"] == "LEDGER_MISMATCH"
+
+
+class Venue(FakeBroker):
+    """Come Hyperliquid: sotto i 10 dollari rifiuta tutto, tranne la chiusura esatta di quello che c'è sul conto."""
+    def __init__(self):
+        super().__init__()
+        self.held = {}
+
+    def quantize(self, iid, side, qty, px, kind): return round(int(qty * 1e5 + 1e-6) / 1e5, 5), px
+    def dust(self, iid, side, qty, px): return qty * px < 10 and abs(self.held.get(iid, 0.0) + side * qty) > 1e-9
+
+    def submit(self, oid, iid, side, qty, px, kind, reduce_only):
+        if qty * px < 10 and self.dust(iid, side, qty, px):
+            self.sent.append((oid, iid, side, qty, px, kind, reduce_only))
+            self.desk.on_reject(oid, "NOTIONAL_BELOW_MINIMUM")
+            return
+        if kind == "taker" and self.fill:
+            self.held[iid] = self.held.get(iid, 0.0) + side * qty
+        super().submit(oid, iid, side, qty, px, kind, reduce_only)
+
+
+def crumbs(tmp_path, sub):
+    """Restano 5 dollari di venduto, con lo stop all'1%: come il 25/12, quando 1,52 dollari hanno fermato tutto il desk."""
+    b = Venue()
+    d = b.desk = Desk(100_000, b, Journal(tmp_path / sub / "j"), KillSwitch(tmp_path / sub))
+    d.add_instrument(Instrument(BTC, "crypto", 4.5e-4, 1.5e-4))
+    al = []
+    for n in ("t1", "t2"):
+        a = Alpha()
+        a.name, a.instruments = n, (BTC,)
+        d.add_alpha(a)
+        al.append(a)
+    d.start()
+    q(b, d, 50_000)
+    d.target(al[0], BTC, -0.0101, "entro", stop=0.01)
+    d.target(al[0], BTC, -0.0001, "copro quasi tutto")
+    assert al[0].pos(BTC) == pytest.approx(-0.0001)
+    return b, d, al
+
+
+def test_a_leftover_worth_a_few_dollars_is_closed_when_the_exchange_allows_it(tmp_path):
+    b, d, (a, _) = crumbs(tmp_path, "a")
+    q(b, d, 50_800)                                             # stop superato
+    assert a.pos(BTC) == 0 and d.counts["rejects"] == 0
+
+
+def test_a_leftover_the_exchange_would_refuse_never_stops_the_desk(tmp_path):
+    b, d, (a, other) = crumbs(tmp_path, "b")
+    d.target(other, BTC, 0.01, "un'altra strategia ha la stessa moneta: sul conto la chiusura non è più esatta")
+    n = len(b.sent)
+    for _ in range(300):
+        q(b, d, 50_800)
+    assert not d.kill.tripped and len(b.sent) == n and a.pos(BTC) and d.counts["rejects"] == 0
+    assert sum("troppo piccola" in str(x) for x in d.j.ring) == 1       # scritto una volta, non a ogni prezzo
+    d.risk.trip("MANUAL", "prova")
+    for _ in range(3):
+        q(b, d, 50_800)
+    assert a.pos(BTC) == 0 and other.pos(BTC) == 0 and d.counts["rejects"] == 0      # chiusa l'altra, la chiusura torna esatta
+
+
+def test_real_refusals_still_stop_the_desk(tmp_path):
+    b, d, (a, _) = crumbs(tmp_path, "c")
+    d.target(a, BTC, -0.5, "entro", stop=0.01)
+    b.submit = lambda oid, *x: d.on_reject(oid, "conto sospeso")
+    for _ in range(200):
+        q(b, d, 51_000)
+    assert d.kill.info["code"] == "REJECT_STORM"

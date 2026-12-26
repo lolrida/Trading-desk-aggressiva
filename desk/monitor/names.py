@@ -11,7 +11,7 @@ MAKERS = ("xmm", "poly_lp")          # quotano di continuo: i loro eseguiti sono
 AGENTS = {"stablecoin": ["Dollari digitali", "quanti ne entrano nel mercato"], "exchange_flow": ["Flussi agli exchange", "monete spostate per essere vendute"], "crowding": ["Affollamento", "quanti puntano tutti dalla stessa parte"],
           "vol_premium": ["Paura", "quanto il mercato teme sbalzi"], "us_demand": ["Acquisti dagli Stati Uniti", "quanto comprano gli americani"], "dollar_liquidity": ["Dollari in circolazione", "quanti ne girano nell'economia"],
           "order_flow": ["Compratori e venditori", "chi ha più fretta in questo momento"], "odds": ["Scommesse", "cosa prevede chi scommette"], "news": ["Notizie", "titoli dei giornali"], "giudice": ["Giudice", "Claude, sul quadro d'insieme"]}
-KINDS = {"order": "ordine", "fill": "eseguito", "cancel": "annullato", "reject": "rifiutato", "risk_deny": "fermato dal rischio", "signal": "segnale", "stale_signal": "segnale scaduto",
+KINDS = {"order": "ordine", "fill": "eseguito", "cancel": "annullato", "reject": "rifiutato", "risk_deny": "fermato dal rischio", "dust": "resto minuscolo", "signal": "segnale", "stale_signal": "segnale scaduto",
          "universe": "nuovo strumento", "market_in": "mercato aggiunto", "market_out": "mercato tolto", "boot": "avvio", "shutdown": "spento", "resume": "ripresa", "episode": "operazione chiusa",
          "allocator": "taglia", "brake": "freno", "alpha_start": "strategia attiva", "strategy_stop": "strategia ferma", "flatten": "chiusura", "income": "premio", "settle": "mercato risolto",
          "convert": "coppia convertita", "jump": "salto di prezzo", "nervous": "mercato agitato", "day_roll": "nuovo giorno", "funding": "funding", "orphan": "posizione orfana",

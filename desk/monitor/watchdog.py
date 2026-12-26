@@ -103,6 +103,11 @@ def disk(free: float) -> tuple[str, str] | None:
     return None
 
 
+def crumb(p: dict) -> bool:
+    """Un resto troppo piccolo perché la borsa lo faccia chiudere: non è un rischio e non merita un allarme."""
+    return abs(p.get("notional", 1e9)) < (D.min_order_usd if p.get("instrument", "").endswith("HYPERLIQUID") else 1.0)
+
+
 class AfterKill:
     """Dopo un kill controlla che le posizioni si chiudano davvero, e avvisa se non succede."""
 
@@ -116,10 +121,12 @@ class AfterKill:
         ss = [s for s in ss if s["wall"] >= ts + 2 or s["positions"]]            # un nodo spento senza posizioni non conta, uno muto con posizioni sì
         if self.done or now - ts < 5 or now - ts < LATE and any(s["wall"] < ts + 2 for s in ss):    # stati scritti prima delle chiusure
             return None
-        left = {s["name"]: [p["instrument"].split(".")[0][:48] for p in s["positions"]] for s in ss if s["positions"]}
+        left = {s["name"]: [p["instrument"].split(".")[0][:48] for p in s["positions"] if not crumb(p)] for s in ss}
+        left = {n: x for n, x in left.items() if x}
         if not left:
             self.done = True
-            return "INFO", f"tutto chiuso entro {now - ts:.0f} secondi dal kill"
+            small = sum(len(s["positions"]) for s in ss)
+            return "INFO", f"tutto chiuso entro {now - ts:.0f} secondi dal kill" + (f", tranne {small} resti sotto i 10 dollari che la borsa non fa chiudere" if small else "")
         if now - ts > LATE and now - self.told > 300:
             self.told = now
             return "ATTENZIONE", f"a {now - ts:.0f} secondi dal kill restano aperte: " + "; ".join(f"{n}: {', '.join(x[:6])}" for n, x in left.items()) + \
