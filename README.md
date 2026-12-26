@@ -120,7 +120,7 @@ Sul server i comandi si scrivono dopo `desk`: `desk status`, `desk kill --motivo
 | lo spegni tu, con `desk down` | resta spento, anche dopo un riavvio, finché non dai `desk up` |
 | unisci una modifica in `master` | la installa entro mezz'ora. Se il desk non resta acceso torna alla versione di prima e ti avvisa. I file di `deploy/` li rinnova solo se rilanci `server.sh` |
 | escono correzioni di sicurezza del sistema | le installa da solo, e se serve si riavvia alle 4:20 UTC |
-| sparisce | con lo stesso codice il desk riparte su un'altra macchina dall'ultima copia, che ha al massimo un quarto d'ora (l'archivio della ricerca, sei ore) |
+| sparisce | con lo stesso codice il desk riparte su un'altra macchina dall'ultima copia, che ha al massimo un quarto d'ora (l'archivio della ricerca, sei ore). I nastri registrati, dei prezzi e dei premi di Polymarket, restano sulla macchina: non li copia nessuno |
 
 **Gratis per 90 giorni su Google Cloud.** Attiva la [prova gratuita](https://console.cloud.google.com/freetrial): Google dà 300 dollari di credito, e alla fine spegne tutto senza addebiti. Poi apri il [terminale di Google](https://shell.cloud.google.com/?show=terminal), che sta nel browser, e lancia:
 

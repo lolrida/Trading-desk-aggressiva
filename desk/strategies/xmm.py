@@ -139,7 +139,10 @@ class CrossMM(Alpha):
                 px = min(lim, step) if s > 0 else max(lim, step)
             if s * (px / other - 1) >= 0:
                 px = best
-            q, tgt = self.d.b.quantize(p.m, s, size / px, px, "maker")
+            n, held = size / px, -s * self.pos(p.m)
+            if held > 0 and abs(held - n) * px < self.d.risk.D.min_order_usd:      # chiude: tutta, senza un resto troppo piccolo da chiudere dopo
+                n = held
+            _, tgt = self.d.b.quantize(p.m, s, n, px, "maker")
             o = p.oid[s]
             if o:
                 gap = abs(p.px[s] / tgt - 1) * 1e4
@@ -150,7 +153,7 @@ class CrossMM(Alpha):
             if now - p.at[s] < 0.9:
                 continue
             p.at[s] = now
-            oid = self.d.send(self, p.m, s, size / px, f"quota a {abs(px / f - 1) * 1e4:.1f} bps dal prezzo equo {f:.6g}, inventario {inv:+.0%}",
+            oid = self.d.send(self, p.m, s, n, f"quota a {abs(px / f - 1) * 1e4:.1f} bps dal prezzo equo {f:.6g}, inventario {inv:+.0%}",
                               px=px, kind="maker", stop=0.01)
             if oid:
                 p.oid[s], p.px[s] = oid, tgt

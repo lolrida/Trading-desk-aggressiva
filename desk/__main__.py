@@ -36,6 +36,7 @@ def states() -> list[dict]:
 
 def closing(wait: float = 30.0) -> int:
     """Dopo un kill aspetta che i nodi chiudano, e dice com'è andata davvero."""
+    from .monitor.watchdog import crumb
     t0 = time.time()
     left: dict[str, int] = {}
     print("kill-switch richiesto, chiudo tutto...", flush=True)
@@ -43,7 +44,7 @@ def closing(wait: float = 30.0) -> int:
         time.sleep(0.5)
         ss = states()
         run = [s for s in ss if time.time() - s["wall"] < 15]
-        left = {s["name"]: len(s["positions"]) for s in ss if s["positions"]}       # anche dei nodi che non rispondono
+        left = {s["name"]: n for s in ss if (n := sum(not crumb(p) for p in s["positions"]))}       # anche dei nodi che non rispondono
         if not run:
             print(f"nessun nodo è in funzione: le {sum(left.values())} posizioni salvate si chiudono al prossimo avvio")
             return 1

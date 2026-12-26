@@ -12,6 +12,7 @@ from nautilus_trader.model import (AggressorSide, BookType, ClientOrderId, Curre
 from nautilus_trader.trading import Strategy
 
 from ..core.desk import Desk
+from ..core.limits import DESK_LIMITS
 
 USDC = Currency.from_str("USDC")
 HL = "HYPERLIQUID"
@@ -60,12 +61,22 @@ class NautilusBroker:
         p = (math.ceil(n - 1e-9) if up else math.floor(n + 1e-9)) * tick
         return round(q, ins.size_precision), round(p, ins.price_precision)
 
+    def dust(self, iid: str, side: int, qty: float, px: float) -> bool:
+        """Hyperliquid rifiuta gli ordini sotto i 10 dollari, tranne quello che chiude esattamente la posizione del conto."""
+        return iid.endswith(HL) and qty * px < DESK_LIMITS.min_order_usd and not self._exact(iid, side, qty)
+
+    def _exact(self, iid: str, side: int, qty: float) -> bool:
+        net = sum(float(p.signed_qty) for p in self.s.cache.positions_open() if p.instrument_id.value == iid)
+        return qty > 0 and abs(net + side * qty) < 1e-9
+
     def submit(self, oid: str, iid: str, side: int, qty: float, px: float, kind: str, reduce_only: bool) -> None:
         # reduce_only non si passa al motore: più alpha condividono il conto e il netto può differire. Lo garantisce il desk.
+        # Unica eccezione la chiusura esatta di un resto sotto il minimo, che senza quel segno verrebbe rifiutata.
+        last = reduce_only and iid.endswith(HL) and qty * px < DESK_LIMITS.min_order_usd and self._exact(iid, side, qty)
         s, ins = self.s, self.s.instrument(iid)
         o = s.order_factory.limit(ins.id, OrderSide.BUY if side > 0 else OrderSide.SELL, Quantity(qty, ins.size_precision),
                                   Price(px, ins.price_precision), TimeInForce.IOC if kind == "taker" else TimeInForce.GTC,
-                                  post_only=kind == "maker", client_order_id=ClientOrderId.from_str(oid))
+                                  post_only=kind == "maker", reduce_only=last, client_order_id=ClientOrderId.from_str(oid))
         s.live_orders[oid] = o
         s.submit_order(o)
 
