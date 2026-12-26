@@ -102,13 +102,17 @@ language plpgsql set search_path = '' as $$ begin raise exception using errcode 
 
 -- Nel progetto può vivere anche altro, e il piano gratuito ha mezzo gigabyte in tutto: se lo spazio finisce, a rinunciare è la copia del desk.
 create or replace function trading_desk.room() returns boolean
-language sql set search_path = '' as $$ select pg_catalog.pg_database_size(pg_catalog.current_database()) < 400000000 $$;
+language sql set search_path = '' as $$
+  select x.db < 450000000 and x.db - pg_catalog.pg_total_relation_size('trading_desk.part')      -- i pezzi si contano per quanto pesano: lo spazio di quelli cancellati si riusa, ma il file non si accorcia
+    + 1.07 * (select coalesce(sum(length(p.body)), 0) from trading_desk.part p) < 400000000
+  from (select pg_catalog.pg_database_size(pg_catalog.current_database()) as db) x $$;
 
 -- La copia che serve per spostarsi, dalla parte del desk.
 create or replace function trading_desk.pack(op text, body jsonb) returns json
 language plpgsql set search_path = '' as $$
 declare
   t timestamptz := clock_timestamp();
+  few constant integer := 200;                             -- quanti pezzi si cancellano per volta: una chiamata ha tre secondi, e su un disco lento duecento megabyte non ci stanno
 begin
   if (body->>'final')::boolean then                        -- è fermo per l'ultima copia: finché manda pezzi è vivo, e se si pianta a metà il telefono lo deve sapere
     update trading_desk.desk set beat = t, bye = false where one;
@@ -135,12 +139,16 @@ begin
   elsif op = 'part' then
     if not trading_desk.room() then perform trading_desk.fail(507, 'sul ponte lo spazio sta finendo'); end if;
     insert into trading_desk.part select decode(key, 'hex'), decode(value, 'base64') from jsonb_each_text(body->'parts') on conflict do nothing;
+  elsif op = 'drop' then                                   -- gli avanzi di copie interrotte: resta solo ciò che il desk nomina
+    if jsonb_typeof(body->'keep') is distinct from 'array' then perform trading_desk.fail(400, 'cosa resta?'); end if;
+    delete from trading_desk.part where id in (select x.id from trading_desk.part x where not encode(x.id, 'hex') = any (array(select jsonb_array_elements_text(pack.body->'keep'))) limit few);
+    return json_build_object('left', (select count(*) from trading_desk.part x where not encode(x.id, 'hex') = any (array(select jsonb_array_elements_text(pack.body->'keep')))));
   elsif op = 'copy' then
     if exists (select from jsonb_array_elements_text(body->'ids') x where not exists (select from trading_desk.part where id = decode(x, 'hex'))) then
       perform trading_desk.fail(400, 'alla copia mancano dei pezzi');
     end if;
     update trading_desk.move set list = pack.body->>'list', at = t where one;
-    delete from trading_desk.part where id not in (select decode(x, 'hex') from jsonb_array_elements_text(pack.body->'ids') x);
+    delete from trading_desk.part where id in (select y.id from trading_desk.part y where y.id not in (select decode(x, 'hex') from jsonb_array_elements_text(pack.body->'ids') x) limit few);
   else                                                     -- give: da qui in poi il desk è l'altra macchina
     if coalesce(body->>'to', '') = '' then perform trading_desk.fail(400, 'a chi?'); end if;
     update trading_desk.desk set place = pack.body->>'to', beat = t - interval '10 seconds', bye = false      -- dieci secondi fa: così il primo segno di vita dell'altra si registra subito
@@ -210,7 +218,7 @@ begin
   elsif op = 'take' then
     perform trading_desk.take(body->>'place');
     return json_build_object('ok', true);
-  elsif op not in ('sync', 'move', 'have', 'part', 'copy', 'give') then
+  elsif op not in ('sync', 'move', 'have', 'part', 'drop', 'copy', 'give') then
     perform trading_desk.fail(400, 'richiesta sconosciuta');
   end if;
   update trading_desk.desk set place = from_desk.body->>'place' where place is null and from_desk.body->>'place' is not null;       -- il primo che si presenta

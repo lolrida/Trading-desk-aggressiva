@@ -29,7 +29,7 @@ for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np  # noqa: E402
 
-from .archive import prune, stages  # noqa: E402
+from .archive import index, prune, stages  # noqa: E402
 from .lab import BIN, GATES, PRIMS, UN, WIN, Cfg, Lab, load_binance, norm, show, size  # noqa: E402
 from .stats import EULER, psr, sharpe  # noqa: E402
 
@@ -60,8 +60,7 @@ def db() -> sqlite3.Connection:
     c.execute("PRAGMA journal_mode=WAL")
     c.execute("""CREATE TABLE IF NOT EXISTS trials(key TEXT PRIMARY KEY, ts REAL, expr TEXT, cfg TEXT, fit REAL, sr REAL, sr_min REAL, sr_res REAL,
                  turnover REAL, stage TEXT, why TEXT, stress REAL, sr_val REAL, stress_val REAL, dsr REAL, sr_hold REAL, p_hold REAL, daily BLOB)""")
-    c.execute("CREATE INDEX IF NOT EXISTS i_fit ON trials(fit)")
-    c.execute("CREATE INDEX IF NOT EXISTS i_stage ON trials(stage)")
+    index(c)
     c.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v REAL)")
     return c
 

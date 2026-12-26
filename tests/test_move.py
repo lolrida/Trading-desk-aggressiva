@@ -1,7 +1,9 @@
 """Il desk si sposta su un'altra macchina: cosa viaggia, chi lo può leggere, chi comanda in ogni momento, e cosa succede quando qualcosa va storto."""
 import asyncio
+import hashlib
 import json
 import os
+import re
 import signal
 import sqlite3
 import sys
@@ -13,6 +15,7 @@ from aiohttp import web
 from desk import __main__ as main
 from desk.monitor import alerts, phone, push
 from desk.ops import move, place, supervisor
+from desk.research import factory
 from tests import cloud
 from tests.cloud import Cloud
 from tests.test_ops import switched_on
@@ -272,6 +275,108 @@ def test_if_the_new_machine_never_starts_the_old_one_goes_on(w):
             assert time.monotonic() - t0 > 1.5                                                       # il tempo è finito, ma finché il ponte non la dà per dispersa si aspetta
             assert (await w.beat(w.old))["now"]                                                      # il posto è tornato suo
             assert not (await w.m.call("look", {"place": "nuova"}))["mine"]
+    go(f)
+
+
+@needs_pg
+def test_the_research_archive_travels_whole_but_only_its_tail_again(w, monkeypatch):
+    """Gli indici cambiano dappertutto a ogni formula nuova: copiandoli si rimandava l'archivio intero ogni sei ore, fino a riempire il ponte."""
+    def add(c, ks):
+        c.executemany("INSERT INTO trials(key,ts,expr,cfg,fit,stage,daily) VALUES(?,?,?,?,?,?,?)",
+                      [(hashlib.sha256(b"%d" % k).hexdigest() * 2, k, "e" * 80, "c" * 60, k % 977 / 100, "PAPER" if k == 7 else "RICERCA", b"xy" if k == 7 else None) for k in ks])
+        c.commit()
+
+    async def f():
+        async with w:
+            monkeypatch.setattr(factory, "DB", w.old / "var/research/factory.db")
+            c = factory.db()
+            add(c, range(30_000))
+            c.execute("INSERT INTO meta VALUES('prior',12)")
+            c.commit()
+            await move.copy(w.b, w.m, w.old)
+            monkeypatch.setattr(move, "SLOW", 0)
+            add(c, range(30_000, 30_100))
+            assert 1 <= (await move.copy(w.b, w.m, w.old))["sent"] <= 3                              # l'inizio (il conto delle pagine) e la coda, non tutti i pezzi
+            whole = c.execute("SELECT * FROM trials ORDER BY rowid").fetchall()
+            await w.beat(w.old)
+            w.later(4)
+            assert await move.arrive(w.m, w.new, wait=20) == 0
+            monkeypatch.setattr(factory, "DB", w.new / "var/research/factory.db")
+            n = factory.db()
+            assert n.execute("SELECT * FROM trials ORDER BY rowid").fetchall() == whole and factory.tries(n) == 30_112
+            n.execute("INSERT OR IGNORE INTO trials(key,ts) VALUES(?,0)", (whole[5][0],))
+            assert factory.tries(n) == 30_112                                                        # una formula già provata resta già provata
+            n.execute("INSERT OR REPLACE INTO trials(key,ts) VALUES(?,0)", (whole[5][0],))
+            assert factory.tries(n) == 30_112
+            assert "SCAN" not in str(n.execute("EXPLAIN QUERY PLAN SELECT 1 FROM trials WHERE key='x'").fetchall())
+            names = {x[1] for x in n.execute("PRAGMA index_list(trials)")}
+            factory.db().close()
+            assert {x[1] for x in n.execute("PRAGMA index_list(trials)")} == names and len({x[1] for x in c.execute("PRAGMA index_list(trials)")}) == 3
+    go(f)
+
+
+@needs_pg
+def test_recordings_nobody_reads_stay_but_an_old_copy_with_them_still_opens(w, monkeypatch):
+    async def f():
+        async with w:
+            put(w.old, "var/rewards/1.parquet", b"premi")
+            assert "var/rewards/1.parquet" not in move.files(w.old)
+            monkeypatch.setattr(move, "HOME", re.compile("^$"))                                      # una copia fatta prima di questa regola
+            await move.copy(w.b, w.m, w.old)
+            monkeypatch.undo()
+            monkeypatch.setattr(move, "STEP", 0.02)
+            (w.old / "var/move/ultima.json").unlink()
+            await move.copy(w.b, w.m, w.old)
+            assert not any(x[0].startswith("var/rewards") for x in w.m.read((await w.m.call("look", {"place": "x"}))["list"])["files"])
+    go(f)
+
+
+@needs_pg
+def test_leftovers_of_failed_copies_make_way_for_a_new_one(w):
+    """Copie interrotte a metà hanno riempito il ponte: si buttano i loro pezzi, mai quelli dell'ultima copia buona, e si va avanti."""
+    async def f():
+        async with w:
+            await move.copy(w.b, w.m, w.old)
+            w.c.sql("insert into trading_desk.part select sha256(x::text::bytea), 'avanzo' from generate_series(1, 450) x")
+            # c'è posto solo quando gli avanzi non ci sono più
+            w.c.sql("create or replace function trading_desk.room() returns boolean language sql as $$ select not exists (select from trading_desk.part where body = 'avanzo') $$")
+            try:
+                put(w.old, "var/journal/nuovo.jsonl", os.urandom(5 << 20))
+                w.calls.clear()
+                assert (await move.copy(w.b, w.m, w.old))["sent"] >= 5
+                assert [x[0] for x in w.calls].count("drop") == 3                                    # a duecento per volta: il ponte ha tre secondi per rispondere
+                assert w.c.sql("select count(*) from trading_desk.part where body = 'avanzo'") == "0"
+                w.c.sql("create or replace function trading_desk.room() returns boolean language sql as 'select false'")
+                before = set(w.c.rpc("have", w.b.token, {"place": place.here(w.old / "var")}))
+                put(w.old, "var/journal/altro.jsonl", os.urandom(1 << 20))
+                with pytest.raises(phone.Refused, match="507"):                                      # il posto non c'è proprio: si rinuncia, e la copia buona resta intera
+                    await move.copy(w.b, w.m, w.old)
+                assert set(w.c.rpc("have", w.b.token, {"place": place.here(w.old / "var")})) == before
+            finally:
+                w.c.apply()
+            assert (await move.copy(w.b, w.m, w.old))["sent"] == 1
+    go(f)
+
+
+@needs_pg
+def test_an_interrupted_copy_goes_on_from_where_it_stopped(w, monkeypatch):
+    async def f():
+        async with w:
+            await move.copy(w.b, w.m, w.old)
+            put(w.old, "var/journal/nuovo.jsonl", os.urandom(9 << 20))
+            real, n = w.b.call, 0
+
+            async def slow(op, body, most=60):
+                nonlocal n
+                n += op == "part"
+                if op == "part" and n > 4:
+                    raise phone.Refused(500, "canceling statement due to statement timeout")
+                return await real(op, body, most)
+            monkeypatch.setattr(w.b, "call", slow)
+            with pytest.raises(phone.Refused, match="500"):
+                await move.copy(w.b, w.m, w.old)
+            monkeypatch.setattr(w.b, "call", real)
+            assert (await move.copy(w.b, w.m, w.old))["sent"] == 1                                   # viaggiano a due a due: otto pezzi su nove erano già arrivati
     go(f)
 
 
