@@ -413,6 +413,24 @@ def test_the_copy_does_not_fill_the_project_next_door(c):
     assert c.sql("select trading_desk.room()") == "t"
 
 
+def test_space_already_freed_counts_as_free(c):
+    """Cancellare dei pezzi non rimpicciolisce il file del database: senza contarlo, un ponte pieno resterebbe chiuso per sempre."""
+    moving(c)
+    c.sql("insert into trading_desk.part select sha256(x::text::bytea), convert_to(repeat(md5(x::text), 32768), 'UTF8') from generate_series(1, 40) x")
+    now = int(c.sql("select pg_database_size(current_database())"))
+    body = c.sql("select pg_get_functiondef('trading_desk.room()'::regprocedure)")
+    try:
+        c.sql(body.replace("400000000", str(now - 10_000_000)))
+        assert c.sql("select trading_desk.room()") == "f"
+        refused(400, c.rpc, "drop", DESK, {"place": "vecchia"})                                      # senza dire cosa resta non si cancella niente
+        assert c.rpc("drop", DESK, {"place": "vecchia", "keep": ["aa", "bb"]})["left"] == 0 and c.rpc("have", DESK, {"place": "vecchia"}) == {"aa": 6, "bb": 6}
+        assert c.sql("select trading_desk.room()") == "t"
+        c.sql(body.replace("400000000", str(now - 10_000_000)).replace("450000000", str(now - 10_000_000)))
+        assert c.sql("select trading_desk.room()") == "f"                                            # ma oltre il tetto vero non si va mai, nemmeno così
+    finally:
+        c.apply()
+
+
 # ---------------------------------------------------------------------- installazione
 def test_the_file_can_be_applied_again(c):
     join(c)

@@ -32,13 +32,15 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ..monitor import phone, push
 from ..monitor.phone import Bridge, Refused
+from ..research import archive
 from . import place
 
 ROOT = Path(__file__).resolve().parents[2]
 # Viaggia ciò che il desk ha imparato e non si può riscaricare, più le candele di Hyperliquid con cui i segnali ripartono subito.
-# Restano dove sono il nastro dei prezzi, i log, i dati storici (li riscarica scripts/bootstrap_data.sh) e ciò che riguarda solo questa macchina.
+# Restano dove sono il nastro dei prezzi e quello dei premi di Polymarket, i log, i dati storici (li riscarica scripts/bootstrap_data.sh) e ciò che riguarda solo questa macchina.
 AREAS = (".env", "var", "data/hl", "data/swarm", "data/yahoo")
 STAY = re.compile(r"^var/(tape\w*|logs|bridges|move)/|^var/state/((place|moved|arrived|services|go_live)\.json|off)$|\.(pid|tmp|npz|db-wal|db-shm|db-journal)$")
+HOME = re.compile(r"^var/rewards/")                           # anche queste sono un nastro, e in un mese riempirebbero il ponte da sole. A parte, perché nelle copie già fatte ci sono
 CHUNK = 1 << 20                                              # un file si divide in pezzi così: di un registro che cresce si rimanda solo la coda
 BATCH = 1_500_000                                            # caratteri per chiamata
 DAYS = 30                                                    # quanto vale il codice dopo l'ultima copia
@@ -170,7 +172,7 @@ def files(root: Path) -> dict[str, os.stat_result]:
             ds[:] = sorted(x for x in ds if not STAY.search(f"{rel}/{x}/"))
             for x in sorted(fs):
                 with contextlib.suppress(FileNotFoundError):
-                    if not STAY.search(p := f"{rel}/{x}") and stat.S_ISREG((s := (root / p).lstat()).st_mode):
+                    if not STAY.search(p := f"{rel}/{x}") and not HOME.search(p) and stat.S_ISREG((s := (root / p).lstat()).st_mode):
                         out[p] = s
     return out
 
@@ -182,7 +184,12 @@ def still(f: Path, folder: Path) -> Iterator[Path]:
         yield f
         return
     t = folder / f"{f.name}.tmp"
+    t.unlink(missing_ok=True)                                # rimasta da una copia interrotta di colpo
     try:
+        if f.as_posix().endswith("/var/research/factory.db"):
+            archive.lean(f, t)
+            yield t
+            return
         with contextlib.closing(sqlite3.connect(f"file:{f}?mode=rw", uri=True)) as a, contextlib.closing(sqlite3.connect(t)) as b:
             a.backup(b)
         yield t
@@ -212,31 +219,57 @@ async def copy(b: Bridge, m: Move, root: Path = ROOT, final: bool = False) -> di
         mine = {"files": m.read(old["list"])["files"] if old["list"] else mine["files"] if old["at"] else []}
         have = await call(b, "have", me)
     was = {f[0]: f for f in mine["files"]}
-    rows, lot, size, sent, jobs = [], {}, 0, 0, set()
+    keep = {i for f in mine["files"] for i, _ in f[5]}       # l'ultima copia buona: non si tocca finché non c'è quella nuova
+    rows, lot, size, sent, jobs, freed = [], {}, 0, 0, {}, False
+
+    async def room(t: asyncio.Task) -> None:
+        """Il ponte è pieno. Se ci sono avanzi di copie interrotte si buttano, e si rimanda ciò che era rimasto fuori."""
+        nonlocal freed
+        full = t.exception()
+        if freed or not isinstance(full, Refused) or full.status != 507:
+            raise full
+        freed = True
+        await asyncio.wait(jobs)
+        again = [x for j, x in jobs.items() if j.exception()]
+        jobs.clear()
+        for i in [i for i in have if i not in keep]:
+            del have[i]
+        try:
+            while (await call(b, "drop", me | {"keep": sorted(keep)}))["left"]:
+                pass
+        except Refused as e:                                 # un ponte che non lo sa ancora fare
+            raise full from e
+        for x in again:
+            await call(b, "part", me | {"parts": x})
 
     async def send(rest: int) -> None:
         """Manda ciò che è pronto e aspetta che le chiamate in viaggio scendano a `rest`."""
         nonlocal lot, size
         if lot:
-            jobs.add(asyncio.create_task(call(b, "part", me | {"parts": lot})))
+            last.unlink(missing_ok=True)                     # se ci si ferma a metà, la prossima volta si chiede al ponte cos'ha davvero e si riparte da lì
+            jobs[asyncio.create_task(call(b, "part", me | {"parts": lot}))] = lot
             lot, size = {}, 0
         while len(jobs) > rest:
             done, _ = await asyncio.wait(jobs, return_when=asyncio.FIRST_COMPLETED)
+            if bad := next((t for t in done if t.exception()), None):
+                await room(bad)
+                return
             for t in done:
-                jobs.discard(t)
-                t.result()
+                del jobs[t]
 
     try:
         for path, s in files(root).items():
             e = was.get(path)
             if e and not final and path.endswith(".db") and s.st_size > BIG and time.time() - e[4] < SLOW and all(i in have for i, _ in e[5]):
                 rows.append(e)
+                keep.update(i for i, _ in e[5])
                 continue
             ids, n, at = [], 0, time.time()
             try:
                 with still(root / path, workdir(var)) as f, f.open("rb") as h:
                     while raw := h.read(CHUNK):
                         i = m.name(raw)
+                        keep.add(i)
                         if i not in have:
                             lot[i] = await asyncio.to_thread(m.seal, i, raw)
                             have[i] = len(lot[i]) * 3 // 4
@@ -253,7 +286,7 @@ async def copy(b: Bridge, m: Move, root: Path = ROOT, final: bool = False) -> di
     finally:
         for t in jobs:
             t.cancel()
-    last.unlink(missing_ok=True)                             # se il ponte dice di no, la prossima volta gli si chiede cos'ha davvero
+    last.unlink(missing_ok=True)
     r = await call(b, "copy", me | {"list": m.seal("elenco", json.dumps({"files": rows}).encode()), "ids": sorted({i for f in rows for i, _ in f[5]})})
     place.write(last, {"at": r["at"], "files": rows})
     return {"files": len(rows), "bytes": sum(f[3] for f in rows), "sent": sent, "at": r["at"]}
