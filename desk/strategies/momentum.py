@@ -87,6 +87,8 @@ class Portfolio(Alpha):
             return                                       # finché l'ordine non è chiuso davvero non se ne manda un altro: si comprerebbe due volte
         if small:
             del self.wait[i]
+            if not goal and d:                           # si sta uscendo: l'ultimo pezzetto si chiude subito, in coda non lo prenderebbero
+                self.d.target(self, i, 0.0, f"{self.label}: chiudo il resto")
             return
         if late:
             if now - last >= 5:

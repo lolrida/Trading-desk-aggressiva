@@ -1,5 +1,6 @@
 """Ordini pazienti: in coda al miglior prezzo, a mercato solo dopo dieci minuti. Chi deve uscire non aspetta."""
 import json
+import math
 import os
 
 import pytest
@@ -142,3 +143,20 @@ def test_waiting_never_uses_up_the_order_allowance(mk):
     assert not b.sent
     go(n=60)
     assert kinds(b) == ["maker"]
+
+
+def test_leaving_does_not_forget_a_crumb(mk):
+    """Uscendo piano può restare meno del minimo accettato: si chiude a mercato, dove l'ultimo pezzetto è ammesso. Altrimenti resterebbe lì."""
+    f, a, b, d, go = mk()
+    b.quantize = lambda iid, side, qty, px, kind: (round(math.floor(qty * 1e5 + 1e-6) / 1e5, 5), px)       # arrotonda come il broker vero
+    go(n=8)
+    fill(d)
+    weights(f, {})
+    go(n=8)
+    fill(d, 1 - 1e-4 / a.pos(BTC))
+    assert a.pos(BTC) * 50_000 == pytest.approx(5)
+    go(n=20)
+    assert a.pos(BTC) == 0 and b.sent[-1][5] == "taker" and b.sent[-1][6]
+    n = len(b.sent)
+    go(n=30)
+    assert len(b.sent) == n and not a.wait and a.done == a.decision
