@@ -69,6 +69,17 @@ def test_benched_strategy_closes_its_inventory(mk):
     assert not a.pos(M) and not a.pos(H) and not d.orders
 
 
+def test_the_closing_quote_takes_the_whole_position(mk):
+    """Venduto a 200 e ricomprato un po' più caro, la stessa cifra in dollari lasciava aperto un resto di un dollaro e mezzo."""
+    b, d, a = mk()
+    run(b, d, 80)
+    o = next(o for o in d.orders.values() if o.side < 0)
+    d.on_fill(o.oid, o.qty, o.px, 0.0, True)
+    run(b, d, 10, px=200.6)
+    o = next(o for o in d.orders.values() if o.side > 0 and o.iid == M)
+    assert o.qty == pytest.approx(-a.pos(M), abs=1e-9)
+
+
 def test_new_parameters_start_with_no_evidence(mk):
     _, d, a = mk()
     d.alloc.ev["xmm"].n, d.alloc.ev["xmm"].mean, d.alloc.ev["xmm"].stage = 300, 9.0, "SCALED"

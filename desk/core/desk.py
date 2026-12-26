@@ -91,6 +91,7 @@ class Desk:
         self._killed_logged = False
         self._mism = 0
         self._tries: dict[tuple[str, str], tuple[int, float]] = {}   # chiusure non eseguite: (tentativi, prossimo tentativo)
+        self._crumbs: set[tuple[str, str]] = set()                  # resti troppo piccoli già scritti nel registro
         self.funding: dict[str, tuple[float, float]] = {}     # strumento -> (tasso orario, prezzo oracolo)
         self._off = 0                                         # ultima ora di funding addebitata prima di fermarsi, dallo stato salvato
         self.owed: list[list] = []                            # funding di ore a desk spento: [strategia, strumento, quantità, prezzo, prima ora, ultima ora]
@@ -191,6 +192,8 @@ class Desk:
             px = ref + side * cap if ins.cls == "prediction" else ref * (1 + side * cap)
             if ins.cls == "prediction":
                 px = min(0.999, max(0.001, px))
+        if reduce_only and self._dust(a, iid, side, qty, px, kind):
+            return None
         it = Intent(a.name, iid, side, qty, px, reason, kind, stop, reduce_only)
         v = self.risk.check(it, now)
         if not v.ok:
@@ -210,6 +213,18 @@ class Desk:
                    reduce=reduce_only or None, risk=None if v.code == "OK" else f"{v.code}:{v.detail}", **ctx)
         self.b.submit(oid, iid, side, q, p, kind, reduce_only)
         return oid
+
+    def _dust(self, a: Alpha, iid: str, side: int, qty: float, px: float, kind: str) -> bool:
+        """Un resto che l'exchange non accetta di chiudere da solo. L'ordine non parte: si tiene, e sparisce col prossimo scambio.
+
+        Il 25/12 un resto da 1,52 dollari ha superato lo stop: 25 chiusure rifiutate di fila, e il kill-switch ha chiuso tutto il desk."""
+        f = getattr(self.b, "dust", None)
+        if f is None or not f(iid, side, *self.b.quantize(iid, side, qty, px, kind)):
+            return False
+        if (a.name, iid) not in self._crumbs:
+            self._crumbs.add((a.name, iid))
+            self.j.log("dust", f"chiusura troppo piccola per l'exchange (${qty * px:.2f}): la tengo, si chiude col prossimo scambio", strategy=a.name, instrument=iid)
+        return True
 
     def cancel(self, oid: str, reason: str = "") -> None:
         o = self.orders.get(oid)
@@ -281,6 +296,7 @@ class Desk:
         self.risk.filled(oid, qty)
         o.filled += qty
         self._tries.pop((o.alpha.name, o.iid), None)
+        self._crumbs.discard((o.alpha.name, o.iid))
         self.counts["fills"] += 1
         p = self.lg.pos.get((f.strategy, f.instrument))
         if p is not None and p.qty and o.stop > 0 and not o.reduce:

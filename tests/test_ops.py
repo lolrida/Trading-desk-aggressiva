@@ -102,6 +102,12 @@ def test_after_a_kill_someone_checks_that_everything_closed():
     assert w.step([s("hl", 4010, []), s("alpaca", 100, [])], 4000, 4011)[1].startswith("tutto chiuso")     # spento da giorni e vuoto: non blocca
 
 
+def test_crumbs_after_a_kill_are_not_an_alarm():
+    w, s = watchdog.AfterKill(), lambda t, *v: {"name": "hl", "wall": t, "positions": [{"instrument": f"X{i}.HYPERLIQUID", "notional": x} for i, x in enumerate(v)]}
+    assert w.step([s(1031, -1.5, 900.0)], 1000, 1032)[1].count("X") == 1                      # si nomina solo quella vera
+    assert "tutto chiuso" in (t := w.step([s(1400, -1.5)], 1000, 1401)[1]) and "10 dollari" in t
+
+
 def test_kill_command_reports_what_really_happened(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(main, "ROOT", tmp_path)
     (tmp_path / "var/state").mkdir(parents=True)
