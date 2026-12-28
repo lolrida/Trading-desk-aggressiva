@@ -27,7 +27,7 @@ from ..core.limits import DESK_LIMITS as D
 from ..research.archive import stages
 from . import names
 from .alerts import Alerts
-from .watchdog import blind
+from .watchdog import blind, crumb
 
 ROOT = Path(__file__).resolve().parents[2]
 VAR = ROOT / "var"
@@ -82,6 +82,11 @@ def merged(ns: list[dict]) -> list[dict]:
                 a.update({k: round(a[k] + s[k], 2) for k in ("pnl", "unreal", "fees", "funding", "rewards", "turnover", "fills", "gross")})
                 a["net_bps"] = round(1e4 * a["pnl"] / a["turnover"], 3) if a["turnover"] else None
     return list(out.values())
+
+
+def held(ns: list[dict]) -> list[dict]:
+    """Gli investimenti aperti, dal più grande. Senza le briciole che la borsa non fa chiudere: contarle fa credere che dopo un blocco resti qualcosa."""
+    return sorted((dict(p, node=n["name"]) for n in ns for p in n["positions"] if not crumb(p)), key=lambda p: -abs(p["notional"]))
 
 
 def limits(ns: list[dict]) -> list[list]:
@@ -171,7 +176,7 @@ class Monitor:
                 "nodes": [{"name": n["name"], "mode": n["mode"], "age": now - n["wall"], "equity": n["equity"], "errors": n["errors"], "latency_ms": n["latency_ms"], "blind": blind(n),
                            "orders": n["orders"], "counts": n["counts"], "started": n["started"], "denials": n["denials"]} for n in ns],
                 "strategies": merged(ns),
-                "positions": sorted((dict(p, node=n["name"]) for n in ns for p in n["positions"]), key=lambda p: -abs(p["notional"])),
+                "positions": held(ns),
                 "rewards": next((n["rewards"] for n in ns if n.get("rewards")), None), "journal": j, "services": sv, "factory": self.factory, "channels": self.al.channels,
                 "swarm": read(STATE / "swarm.json"), "ideas": read(ROOT / "config/ricerca.json")}
 

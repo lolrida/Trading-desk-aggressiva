@@ -24,7 +24,7 @@ class Broker(Protocol):
     def now(self) -> float: ...
     def quantize(self, iid: str, side: int, qty: float, px: float, kind: str) -> tuple[float, float]: ...
     def submit(self, oid: str, iid: str, side: int, qty: float, px: float, kind: str, reduce_only: bool) -> None: ...
-    def cancel(self, oid: str) -> None: ...
+    def cancel(self, oid: str) -> bool | None: ...      # False: l'ordine non esiste più, e non arriverà altro
 
 
 class Alpha:
@@ -234,7 +234,9 @@ class Desk:
         o.cancelling = now
         if reason:
             self.j.log("cancel", reason, strategy=o.alpha.name, instrument=o.iid, oid=oid)
-        self.b.cancel(oid)
+        if self.b.cancel(oid) is False:
+            self.j.log("ghost", "l'exchange non ha più quest'ordine: lo tolgo", strategy=o.alpha.name, instrument=o.iid, oid=oid, qty=o.qty, filled=o.filled)
+            self._done(oid)
 
     def working(self, a: Alpha, iid: str | None = None) -> list[Order]:
         return [o for o in self.orders.values() if o.alpha is a and (iid is None or o.iid == iid)]
@@ -255,11 +257,17 @@ class Desk:
             self.send(a, iid, s, abs(d) - close, reason, stop=stop, **ctx)
 
     def flatten(self, reason: str, *, alpha: str | None = None, iid: str | None = None) -> int:
-        """Cancella gli ordini e chiude al mercato. Si richiama finché non resta niente aperto."""
-        n, now = 0, self.now()
+        """Cancella gli ordini e chiude al mercato. Si richiama finché non resta niente aperto.
+
+        Un errore su un ordine o su una posizione non ferma le altre chiusure: si solleva alla fine, così resta nel registro."""
+        n, now, bad = 0, self.now(), None
+        wait = getattr(self.b, "close_wait", math.inf)       # una chiusura in volo si lascia finire. Per sempre solo dove può aspettare l'apertura della borsa
         for oid, o in list(self.orders.items()):
-            if (alpha is None or o.alpha.name == alpha) and (iid is None or o.iid == iid) and not (o.reduce and o.kind == "taker"):
-                self.cancel(oid)
+            if (alpha is None or o.alpha.name == alpha) and (iid is None or o.iid == iid) and not (o.reduce and o.kind == "taker" and now - o.ts < wait):
+                try:
+                    self.cancel(oid)
+                except Exception as e:
+                    bad = bad or e
         for (s, i), p in list(self.lg.pos.items()):
             if p.qty and (alpha is None or s == alpha) and (iid is None or i == iid):
                 n += 1
@@ -267,7 +275,12 @@ class Desk:
                 if a is None:                         # alpha rimossa dalla configurazione: la chiusura spetta al desk
                     a = Alpha()
                     a.name, a.d = s, self
-                self._close(a, i, p.qty, reason, now)
+                try:
+                    self._close(a, i, p.qty, reason, now)
+                except Exception as e:
+                    bad = bad or e
+        if bad:
+            raise bad
         return n
 
     def _close(self, a: Alpha, iid: str, qty: float, reason: str, now: float) -> None:
@@ -311,7 +324,7 @@ class Desk:
         if ep:
             self._episode(o.alpha, ep)
         o.alpha.on_fill(f, ep)
-        if o.filled >= o.qty - 1e-12:
+        if o.filled >= o.qty * (1 - 1e-9):           # tolleranza relativa: su 517.365 pezzi un float sbaglia già di 6e-11
             self._done(oid)
 
     def _episode(self, a: Alpha, ep: dict) -> None:

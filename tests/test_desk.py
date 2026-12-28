@@ -488,3 +488,58 @@ def test_real_refusals_still_stop_the_desk(tmp_path):
     for _ in range(200):
         q(b, d, 51_000)
     assert d.kill.info["code"] == "REJECT_STORM"
+
+
+# ---------------------------------------------------------------- ordini fantasma (28/12)
+def test_a_full_fill_with_a_rounding_tail_ends_the_order(mk):
+    """517365 pezzi eseguiti, riportati dal motore come 517364.99999999994: l'ordine è finito, non aspetta altro."""
+    b, d, a = mk()
+    b.quantize = lambda iid, side, qty, px, kind: (float(round(qty)), px)
+    d.on_quote(BTC, 0.003747, 0.003749, 1, 1, b.t)
+    oid = d.send(a, BTC, 1, 517365.0, "in coda", px=0.003747, kind="maker")
+    d.on_fill(oid, 517364.99999999994, 0.003747, 0.0, True)
+    assert not d.orders and not d.risk.working
+    oid = d.send(a, BTC, 1, 517365.0, "in coda", px=0.003747, kind="maker")
+    d.on_fill(oid, 517364.0, 0.003747, 0.0, True)                # un pezzo intero che manca invece conta
+    assert list(d.orders) == [oid]
+
+
+def test_an_order_the_exchange_no_longer_has_is_over(mk):
+    b, d, a = mk()
+    q(b, d, 50_000)
+    oid = d.send(a, BTC, 1, 0.1, "in coda", px=49_950, kind="maker")
+    b.cancel = lambda oid: False
+    d.cancel(oid, "non serve più")
+    assert not d.orders and not d.risk.working
+    assert any(e["kind"] == "ghost" and e["oid"] == oid for e in d.j.ring)
+
+
+def test_one_broken_order_does_not_stop_the_closing(mk):
+    """Un errore su un ordine o su una posizione non deve lasciare aperto il resto. Resta comunque un errore, e si vede."""
+    b, d, a = mk()
+    q(b, d, 50_000)
+    d.target(a, BTC, 0.5, "entro")
+    d.send(a, BTC, 1, 0.1, "in coda", px=49_950, kind="maker")
+    def boom(oid): raise RuntimeError("order not found in cache")
+    b.cancel = boom
+    d.risk.trip("MANUAL", "prova")
+    with pytest.raises(RuntimeError, match="not found"):
+        q(b, d, 50_000)
+    assert a.pos(BTC) == 0
+
+
+def test_a_close_that_never_answers_is_sent_again(mk):
+    """Una chiusura rimasta «in volo» per sempre bloccherebbe tutte le successive."""
+    b, d, a = mk()
+    q(b, d, 50_000)
+    d.target(a, BTC, 0.5, "entro")
+    b.fill, b.close_wait = False, 30.0
+    b.cancel = lambda oid: False
+    d.risk.trip("MANUAL", "prova")
+    q(b, d, 50_000)
+    n = len(b.sent)
+    q(b, d, 50_000, 10)
+    assert len(b.sent) == n and a.pos(BTC)                       # si aspetta
+    b.fill = True
+    q(b, d, 50_000, 25)
+    assert len(b.sent) == n + 1 and a.pos(BTC) == 0
