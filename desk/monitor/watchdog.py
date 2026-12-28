@@ -105,7 +105,8 @@ def disk(free: float) -> tuple[str, str] | None:
 
 def crumb(p: dict) -> bool:
     """Un resto troppo piccolo perché la borsa lo faccia chiudere: non è un rischio e non merita un allarme."""
-    return abs(p.get("notional", 1e9)) < (D.min_order_usd if p.get("instrument", "").endswith("HYPERLIQUID") else 1.0)
+    worth = abs(p.get("notional", 1e9)) or abs(p.get("qty", 0.0) * p.get("avg", 0.0))      # senza prezzo il nozionale è zero: vale quanto è costata
+    return worth < (D.min_order_usd if p.get("instrument", "").endswith("HYPERLIQUID") else 1.0)
 
 
 class AfterKill:

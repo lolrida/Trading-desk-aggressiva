@@ -19,6 +19,11 @@ HL = "HYPERLIQUID"
 PM = "POLYMARKET"
 
 
+def exact(x) -> float:
+    """Il valore scritto, non quello di `as_double`: per il motore 517365 pezzi sono 517364.99999999994."""
+    return float(x.as_decimal())
+
+
 class HyperliquidFees(FeeModel):
     """Fee effettive per strumento: i dex HIP-3 in growth mode pagano un decimo di quello principale."""
 
@@ -39,6 +44,7 @@ class HostConfig(StrategyConfig):
 
 class NautilusBroker:
     """Implementa `desk.core.desk.Broker` sopra una Strategy Nautilus."""
+    close_wait = 30.0                        # secondi: le chiusure sono IOC, quindi una senza risposta da mezzo minuto non esiste più
 
     def __init__(self) -> None:
         self.s: Host | None = None
@@ -80,10 +86,16 @@ class NautilusBroker:
         s.live_orders[oid] = o
         s.submit_order(o)
 
-    def cancel(self, oid: str) -> None:
+    def cancel(self, oid: str) -> bool | None:
+        """False se il motore non ha più l'ordine, o lo ha finito da un pezzo: annullarlo darebbe solo un errore, a ogni giro."""
         o = self.s.live_orders.get(oid)
-        if o is not None:
+        c = self.s.cache.order(o.client_order_id) if o is not None else None
+        if c is None or c.is_closed and self.now() - c.ts_last / 1e9 > 2:
+            self.s.live_orders.pop(oid, None)
+            return False
+        if not c.is_closed:                   # se è appena finito la notizia sta arrivando
             self.s.cancel_order(o.client_order_id)
+        return None
 
 
 class Host(Strategy):
@@ -224,7 +236,7 @@ class Host(Strategy):
             for h in self.hooks:
                 if h.on_foreign_fill(self, e):
                     return
-        self.desk.on_fill(oid, e.last_qty.as_double(), e.last_px.as_double(), fee, e.liquidity_side == LiquiditySide.MAKER)
+        self.desk.on_fill(oid, exact(e.last_qty), exact(e.last_px), fee, e.liquidity_side == LiquiditySide.MAKER)
 
     def _end(self, e) -> str:
         oid = e.client_order_id.value

@@ -106,6 +106,15 @@ def test_crumbs_after_a_kill_are_not_an_alarm():
     w, s = watchdog.AfterKill(), lambda t, *v: {"name": "hl", "wall": t, "positions": [{"instrument": f"X{i}.HYPERLIQUID", "notional": x} for i, x in enumerate(v)]}
     assert w.step([s(1031, -1.5, 900.0)], 1000, 1032)[1].count("X") == 1                      # si nomina solo quella vera
     assert "tutto chiuso" in (t := w.step([s(1400, -1.5)], 1000, 1401)[1]) and "10 dollari" in t
+    assert not watchdog.crumb({"instrument": "X.HYPERLIQUID", "notional": 0.0, "qty": 100.0, "avg": 50.0})      # senza prezzo vale zero, ma è una posizione vera
+
+
+def test_crumbs_are_not_shown_as_investments(tmp_path, monkeypatch):
+    """Il 28/12 l'app diceva «restano 9 investimenti da chiudere»: erano nove frazioni di quota da meno di un centesimo."""
+    from desk.monitor import server
+    p = [{"strategy": "poly_lp", "instrument": f"m{i}:YES.POLYMARKET", "qty": 0.0034, "avg": 0.19, "notional": 0.0} for i in range(9)]
+    big = {"strategy": "poly_lp", "instrument": "m:NO.POLYMARKET", "qty": 100.0, "avg": 0.4, "notional": 42.0}
+    assert server.held([{"name": "poly", "positions": [*p, big]}]) == [big | {"node": "poly"}]
 
 
 def test_kill_command_reports_what_really_happened(tmp_path, monkeypatch, capsys):
