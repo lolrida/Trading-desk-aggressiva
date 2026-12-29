@@ -113,7 +113,7 @@ export function Posizioni() {
   const o = S.D.ora, wide = useWide();
   if (!o) return <Waiting />;
   const all = o.positions, here = Object.keys(N().strategies).filter(k => all.some(p => p.strategy === k)), by = wide && here.includes(F.strat) ? F.strat : '', hit = alike(F.find);
-  const pick = all.filter(p => (!by || p.strategy === by) && (!wide || !F.side || (F.side === 'long') === (p.qty > 0)) && (!wide || hit(`${market(p.instrument).name} ${strat(p.strategy)} ${side(p)}`)));
+  const pick = all.filter(p => (!by || p.strategy === by) && (!wide || !F.side || (F.side === 'long') === (p.qty > 0)) && (!wide || hit(`${market(p.instrument).full} ${strat(p.strategy)} ${side(p)}`)));
   const chips = <Pick chips name="Strategia" options={[{ value: '', label: 'Tutte', count: all.length }, ...here.map(k => ({ value: k, label: <><Swatch s={k} />{strat(k)}</>, count: all.filter(p => p.strategy === k).length }))]} value={by} onChange={strat => filter({ strat })} />;
   if (!all.length) return <EmptyState bare tall title="Nessun investimento aperto" text="Quando il desk compra qualcosa, lo trovi qui con il guadagno del momento." />;
   if (!wide) return <><Exposure all={all} />
@@ -121,7 +121,7 @@ export function Posizioni() {
     <List>{pick.sort(P.sort === 'valore' ? (a, b) => Math.abs(b.notional) - Math.abs(a.notional) : (a, b) => b.unreal - a.unreal).map(p => <Holding key={pid(p)} p={p} />)}</List></>;
   const x = totals(pick);
   const cols: Col<Position>[] = [
-    { id: 'mercato', head: 'Cosa', cell: p => <span className="long">{market(p.instrument).name}</span>, by: p => market(p.instrument).name, foot: many(pick.length, 'investimento', 'investimenti') },
+    { id: 'mercato', head: 'Cosa', cell: p => <span className="long">{market(p.instrument).full}</span>, by: p => market(p.instrument).name, foot: many(pick.length, 'investimento', 'investimenti') },
     { id: 'lato', head: 'Su cosa punta', cell: side, by: side },
     { id: 'strategia', head: 'Strategia', cell: p => <span className="soft"><Swatch s={p.strategy} />{strat(p.strategy)}</span>, by: p => strat(p.strategy), drop: 2 },
     { id: 'aperta', head: 'Da quando', cell: p => <span className="soft">{stampOf(p.opened)}</span>, by: p => p.opened, num: true, drop: 1 },

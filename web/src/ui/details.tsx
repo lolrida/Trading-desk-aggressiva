@@ -2,10 +2,10 @@
 import type { ReactNode } from 'react';
 import { Badge } from '../affectui/badge-clean';
 import { S } from '../core/desk';
-import { cap, clock, day, label, many, market, moment, now, num, pct, price, qty, seconds, span, tone, usd } from '../core/format';
+import { cap, clock, day, label, many, market, moment, now, num, pct, price, qty, seconds, span, tone, usd, where } from '../core/format';
 import { P, prefer } from '../core/prefs';
-import { ABOUT, because, reword, standing } from '../core/plain';
-import { LAST, N, RANGES, hue, journal, netbps, pid, series, since, stage, strat, plain, telling, told, venue, who } from '../core/read';
+import { ABOUT, SORTS, because, reword, standing } from '../core/plain';
+import { LAST, N, RANGES, hue, journal, netbps, paper, pid, series, since, stage, strat, plain, telling, told, venue, what, who } from '../core/read';
 import type { Item } from '../core/route';
 import { Chart } from './chart';
 import { Fact, Facts, List, Mark, Money, Notice, Pick, Row, Swatch, Tech, useOpen } from './kit';
@@ -23,6 +23,17 @@ function Course({ s }: { s: string }) {
   const g = series(P.range), v = g?.s[s];
   if (!g || !v || v.length < 3) return null;
   return <div className="block"><Chart t={g.t} lines={[{ id: s, v, c: hue(s) }]} height={150} fmt={(x, d = 0) => usd(x, d, true)} name={`Guadagno di ${strat(s)}`} note={i => <Money x={v[i]} />} /><Range /></div>;
+}
+/** Come ritrovarlo fuori da qui: il nome da cercare, cos'è, e la pagina giusta. Un nome non verificato si dice, non si indovina. */
+function Search({ iid }: { iid: string }) {
+  const m = market(iid), to = where(iid, m), sure = m.long || m.sort;
+  return <><h3>Come cercarlo</h3>
+    <Facts><Fact of={m.long ? 'Domanda' : sure ? 'Nome' : 'Sigla'} wide>{m.full}</Fact><Fact of="Cos'è">{m.long ? 'Scommessa su Polymarket' : m.sort && SORTS[m.sort]}</Fact><Fact of="Risposta scelta">{m.side}</Fact></Facts>
+    {!sure && <Say>Il nome completo non è verificato: cose diverse possono avere la stessa sigla.</Say>}
+    {m.side && <Say>Se sul sito al posto di Sì e No ci sono due nomi, Sì è il primo e No il secondo.</Say>}
+    {/^k[A-Z]+$/.test(m.coin) && <Say>Qui il prezzo è di mille monete insieme: altrove lo trovi mille volte più piccolo.</Say>}
+    {to && <p className="say"><a className="out" href={to[1]} target="_blank" rel="noopener noreferrer">Apri su {to[0]}</a></p>}
+    {paper() && <Say>Qui i soldi sono finti: un risultato buono in simulazione non garantisce che vada bene con soldi veri.</Say>}</>;
 }
 function Services() {
   const ns = S.D.ora!.nodes, open = useOpen(), all = S.D.ora!.services || [], on = all.filter(x => x.pid).length, wait = waiting().length;
@@ -62,10 +73,11 @@ const MAKE: Record<string, Maker> = {
     const p = S.D.ora!.positions.find(x => pid(x) === id);
     if (!p) return { title: 'Investimento chiuso', body: <Say>Il desk l'ha chiuso mentre lo guardavi. Trovi il motivo in Attività.</Say> };
     const why = journal(e => e.instrument === p.instrument && e.strategy === p.strategy && told(e)).slice(0, 4), cost = Math.abs(p.qty * p.avg);
-    return { title: market(p.instrument).name, sub: side(p), body: <>
+    return { title: market(p.instrument).full, sub: side(p), body: <>
       <Big note={`${p.unreal < 0 ? 'persi' : 'guadagnati'} finora su ${usd(cost)} investiti (${pct(p.unreal / (cost || 1), 2, true)})`}><Money x={p.unreal} /></Big>
       <Say>{market(p.instrument).long ? 'È una scommessa: alla fine paga un dollaro a quota se si avvera, altrimenti niente.' : p.qty > 0 ? 'Guadagna se il prezzo sale, perde se scende.' : 'Guadagna se il prezzo scende, perde se sale.'}</Say>
       <Facts><Fact of="Prezzo all'inizio">{price(p.avg)}</Fact><Fact of="Prezzo adesso">{price(p.mark)}</Fact><Fact of="Da quando">{cap(moment(p.opened))}</Fact><Fact of="Strategia"><Swatch s={p.strategy} /> {strat(p.strategy)}</Fact></Facts>
+      <Search iid={p.instrument} />
       {why.length > 0 && <><h3>Cosa ha fatto il desk</h3><List>{why.map(e => <Choice key={e.id} e={e} />)}</List></>}
       <Tech><Facts><Fact of="Quantità">{qty(p.qty)}</Fact><Fact of="Valore">{usd(p.notional)}</Fact><Fact of="Mercato">{cap(p.node)}</Fact><Fact of="Strumento" wide>{p.instrument}</Fact></Facts></Tech>
     </> };
@@ -78,6 +90,7 @@ const MAKE: Record<string, Maker> = {
       {x.net != null && <Big note={x.why}><Money x={x.net} /></Big>}
       {e.kind === 'funding' ? <Say>Chi tiene un investimento aperto paga o riceve ogni ora un piccolo interesse.</Say> : (trade ? why : x.net == null ? x.why : null) && <p className="why">{trade ? why : x.why}</p>}
       <Facts><Fact of="Quanto">{e.qty && e.px ? usd(e.qty * e.px, 2) : null}</Fact><Fact of={e.n > 1 ? 'Prezzo medio' : 'Prezzo'}>{e.px == null ? null : price(e.px)}</Fact><Fact of="Costo">{e.fee == null ? null : usd(e.fee, 2)}</Fact><Fact of="Strategia">{who(e)}</Fact></Facts>
+      {!e.parts && what(e) && <Search iid={what(e)} />}
       {e.parts && <><h3>{e.n > 12 ? 'I dodici più grandi' : 'Da dove vengono'}</h3><List>{[...e.parts].sort((a, b) => Math.abs(b.paid || 0) - Math.abs(a.paid || 0)).slice(0, 12).map(x => <Row key={x.instrument} title={label(x.instrument!)} value={<Money x={-(x.paid || 0)} d={3} />} />)}</List></>}
       <Tech>{e.reason && <p>Motivo scritto dal desk: {plain(e.reason)}</p>}<Facts>
         <Fact of="Tipo">{cap(N().kinds[e.kind] || e.kind)}</Fact><Fact of="Ora esatta">{seconds(e.ts)}</Fact><Fact of="Quantità">{e.qty == null ? null : qty(e.qty)}</Fact><Fact of="Eseguiti">{e.n > 1 && !e.parts ? num(e.n) : null}</Fact><Fact of="Rendimento">{bps(e.bps)}</Fact><Fact of="Codice">{e.code ? N().codes?.[e.code] || e.code : null}</Fact>

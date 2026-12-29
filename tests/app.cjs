@@ -191,7 +191,8 @@ const prove = {
     await chiudi(p);
     await scheda(p, "Attività");
     await vedi(p, ".row", /Comprato Solana[\s\S]*per \$900/);       // un ordine riempito a pezzi è una riga sola
-    await p.locator(".row", {hasText: "Comprato Solana"}).click(); await foglio(p, /Comprato Solana/);
+    await p.locator(".row", {hasText: "Comprato Solana"}).click(); await foglio(p, /Comprato Solana \(SOL\)/);
+    assert.equal(await p.locator(FOGLIO + " a.out").getAttribute("href"), "https://www.coingecko.com/it/coins/solana");
     await chiudi(p);
     await vai(p, "oggi"); await p.waitForTimeout(100);
     await p.locator(".row", {hasText: "Rischio"}).click(); await foglio(p, /Quanto rischia/);      // dalla maniglia, col dito, si porta giù
@@ -213,11 +214,11 @@ const prove = {
     }
     await p.keyboard.press("3"); await h1(/Investimenti/);
     const nomi = () => p.locator("tbody button.open").allInnerTexts(), guadagno = p.getByRole("button", {name: "Valore"});
-    assert.equal((await nomi()).length, 3); assert.equal((await nomi())[0], "Bitcoin");
+    assert.equal((await nomi()).length, 3); assert.equal((await nomi())[0], "Bitcoin (BTC)");
     await guadagno.click();
-    assert.equal(await p.locator("th[aria-sort]").getAttribute("aria-sort"), "ascending"); assert.equal((await nomi())[2], "Bitcoin");
+    assert.equal(await p.locator("th[aria-sort]").getAttribute("aria-sort"), "ascending"); assert.equal((await nomi())[2], "Bitcoin (BTC)");
     await p.keyboard.press("/"); await p.keyboard.type("nvi");
-    await vedi(p, "tbody tr", /Nvidia/); assert.deepEqual(await nomi(), ["Nvidia"]);
+    await vedi(p, "tbody tr", /Nvidia/); assert.deepEqual(await nomi(), ["Nvidia (NVDA)"]);
     await p.locator("tbody tr").click();
     await vedi(p, ".inspector h2", /Nvidia/); await vedi(p, "tr[data-on]", /Nvidia/);
     await p.locator("tbody button.open").focus(); await p.keyboard.press("Escape");
@@ -409,6 +410,26 @@ const prove = {
 
 // Una alla volta, in quest'ordine: spengono il desk, o lasciano il blocco.
 const infine = {
+  async nomi(b) {                                         // ogni trade ha un nome da cercare altrove, con la pagina giusta; quello non verificato lo dice, e un nome ostile non diventa un indirizzo
+    const p = await collegato(b), ostile = "\"><img src=x>:YES.POLYMARKET", hl = "-USD-PERP.HYPERLIQUID";
+    const casi = [["kPEPE" + hl, "Pepe (PEPE)", /Crypto[\s\S]*mille monete/, "https://www.coingecko.com/it/coins/pepe"], ["STX" + hl, "Stacks (STX)", /Crypto/, "https://www.coingecko.com/it/coins/blockstack"],
+      ["xyz:STX" + hl, "Seagate (STX)", /Azione/, "https://finance.yahoo.com/quote/STX"], ["xyz:SKHX" + hl, "SK Hynix (000660)", /Azione/, "https://finance.yahoo.com/quote/000660.KS"], ["xyz:GOLD" + hl, "Oro", /Materia prima/, "https://finance.yahoo.com/quote/GC%3DF"],
+      ["INIT" + hl, "INIT", /non è verificato/, "https://app.hyperliquid.xyz/trade/INIT"], ["meta-capex-above-235b:NO.POLYMARKET", "Meta capex above 235b", /Scommessa su Polymarket[\s\S]*Risposta scelta\s*No/, "https://polymarket.com/market/meta-capex-above-235b"], [ostile, "\"><img src=x>", /Scommessa/, null]];
+    await chiedi("posizioni", {quali: casi.map(x => x[0])});
+    try {
+      await scheda(p, "Investimenti");
+      for (const [, nome, re, dove] of casi) {
+        await vedi(p, ".row", nome);
+        await p.locator(".row", {has: p.getByText(nome, {exact: true})}).click(); await foglio(p, nome);
+        assert.match(await testo(p, FOGLIO), /Come cercarlo[\s\S]*soldi sono finti/); assert.match(await testo(p, FOGLIO), re);
+        const a = p.locator(FOGLIO + " a.out");
+        assert.equal(await a.count(), dove ? 1 : 0, nome);
+        if (dove) assert.deepEqual([await a.getAttribute("href"), await a.getAttribute("rel")], [dove, "noopener noreferrer"]);
+        await chiudi(p);
+      }
+      assert.deepEqual([p.errori, p.fuori], [[], []]);
+    } finally { await chiedi("posizioni"); await vedi(p, ".row", "Bitcoin (BTC)") }
+  },
   async fermo(b) {
     const p = await collegato(b);
     await chiedi("desk", {acceso: false, tace_da: 27 * 60});

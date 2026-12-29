@@ -25,7 +25,7 @@ from aiohttp import web
 from ..core.journal import Tail
 from ..core.limits import DESK_LIMITS as D
 from ..research.archive import stages
-from . import names
+from . import markets, names
 from .alerts import Alerts
 from .watchdog import blind, crumb
 
@@ -171,12 +171,14 @@ class Monitor:
             sv = orjson.loads((STATE / "services.json").read_bytes())
         except (OSError, orjson.JSONDecodeError):
             sv = None
-        return {"ts": now, "equity": E, "capital": C, "day_pnl": day, "kill": kill, "asked": asked(),
+        ps = held(ns)
+        seen = {str(x.get("instrument") or "") for x in (*ps, *j)}
+        return {"ts": now, "names": {i: names.instrument(i) for i in seen if markets.find(i)}, "equity": E, "capital": C, "day_pnl": day, "kill": kill, "asked": asked(),
                 "limits": limits(ns),
                 "nodes": [{"name": n["name"], "mode": n["mode"], "age": now - n["wall"], "equity": n["equity"], "errors": n["errors"], "latency_ms": n["latency_ms"], "blind": blind(n),
                            "orders": n["orders"], "counts": n["counts"], "started": n["started"], "denials": n["denials"]} for n in ns],
                 "strategies": merged(ns),
-                "positions": held(ns),
+                "positions": ps,
                 "rewards": next((n["rewards"] for n in ns if n.get("rewards")), None), "journal": j, "services": sv, "factory": self.factory, "channels": self.al.channels,
                 "swarm": read(STATE / "swarm.json"), "ideas": read(ROOT / "config/ricerca.json")}
 

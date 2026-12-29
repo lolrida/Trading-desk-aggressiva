@@ -11,11 +11,12 @@ from collections import deque
 from pathlib import Path
 
 import pytest
+import yaml
 from aiohttp import web
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from desk.core.journal import Tail
-from desk.monitor import alerts, names, phone, push, server
+from desk.monitor import alerts, markets, names, phone, push, server
 from tests import cloud
 from tests.cloud import Cloud
 from tests.test_push import Browser
@@ -44,9 +45,19 @@ def test_phone_and_dashboard_use_the_same_words():
     assert table(js, "FST") == names.FACTORY and table(js, "VERDICT") == names.VERDICTS
 
 
+def test_everything_the_desk_is_set_to_trade_has_a_name_to_search():
+    u = yaml.safe_load((ROOT / "config/universe.yaml").read_text())
+    coins = {c for cs in u["hyperliquid"].values() for c in cs} | {c for p in u["cross_dex_pairs"] for c in p}
+    assert [c for c in sorted(coins) if not markets.find(f"{c}-USD-PERP.HYPERLIQUID")] == []
+    assert all(len(r) == 4 and r[0] and r[2] in ("crypto", "azione", "etf", "indice", "materia", "valuta") and r[3] for r in markets.MARKETS.values())
+
+
 def test_instruments_and_money_read_like_words():
     assert [names.instrument(i) for i in ("xyz:NVDA-USD-PERP.HYPERLIQUID", "ETH-USD-PERP.HYPERLIQUID", "meta-capex-above-235b:YES.POLYMARKET", "SPY.ALPACA", "EUR_USD.OANDA")] == \
-        ["NVDA", "ETH", "meta capex above 235b (sì)", "SPY", "EUR_USD"]
+        ["Nvidia (NVDA)", "Ethereum (ETH)", "meta capex above 235b (sì)", "SPY", "EUR_USD"]
+    # la stessa sigla su due mercati è due cose diverse, e un nome non verificato resta una sigla
+    assert [names.instrument(f"{c}-USD-PERP.HYPERLIQUID") for c in ("STX", "xyz:STX", "kPEPE", "XRP", "xyz:GOLD", "INIT", "xyz:RAMP", "xyz:BTC")] == \
+        ["Stacks (STX)", "Seagate (STX)", "Pepe (PEPE)", "XRP", "Oro", "INIT", "RAMP", "BTC"]
     assert names.usd(-4569.2) == "−$4.569" and names.usd(61.2, 2, True) == "+$61,20" and names.pct(-0.0123) == "−1,23%"
     assert [names.span(x) for x in (20, 60, 27 * 60, 3600, 3700, 7300)] == ["1 minuto", "1 minuto", "27 minuti", "1 ora", "1 ora e 2 minuti", "2 ore e 2 minuti"]
 
@@ -94,7 +105,7 @@ def test_forty_fills_are_one_notification():
     assert t.ready(999.0) == []
     for k in range(10):                                                                # un flusso continuo non rimanda all'infinito
         t.add({"kind": "fill", "strategy": "sciame", "instrument": "BTC-USD-PERP.HYPERLIQUID", "side": -1, "qty": 1, "px": 50.0}, 200.0 + 10 * k)
-    assert t.ready(291.0) == [("Squadra di agenti: 10 operazioni", "Venduti: BTC $500")]
+    assert t.ready(291.0) == [("Squadra di agenti: 10 operazioni", "Venduti: Bitcoin (BTC) $500")]
 
 
 def test_notices_keep_their_lines_together(tmp_path, monkeypatch):
@@ -234,7 +245,7 @@ def test_the_phone_sees_the_same_numbers_as_the_dashboard(desk):
             await k.pair()
             assert await p.cycle() == phone.FAST and p.phones[0]["name"] == "iPhone"    # qualcuno sta guardando: si va più spesso
             d, have = k.docs()
-            assert set(d) == {"ora", "avvisi", "registro", "grafico", "ricerca", "nomi"} and d["nomi"]["strategies"] == names.STRATEGIES
+            assert set(d) == {"ora", "avvisi", "registro", "grafico", "ricerca", "nomi"} and d["nomi"]["strategies"] == names.STRATEGIES and d["nomi"]["markets"]["BTC"] == ["Bitcoin", "BTC", "crypto", "bitcoin"]
             assert d["ora"]["equity"] == 74_996.16 and d["ora"]["positions"][0]["notional"] == 1000 and "journal" not in d["ora"]
             assert set(d["grafico"]) == {str(h) for h in phone.RANGES} | {"giorni"}
             (k.d / "state/status-hl.json").write_text(json.dumps(status(time.time(), equity=80_000.0)))
