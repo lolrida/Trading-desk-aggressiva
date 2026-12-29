@@ -11,7 +11,7 @@ import { List, Mark, Meter, Money, Row, Section, Swatch, useOpen } from './kit';
 export const side = (p: Position) => { const s = market(p.instrument).side; return s ? `Punta sul ${s.toLowerCase()}` : p.qty > 0 ? 'Punta al rialzo' : 'Punta al ribasso'; };
 export function Holding({ p, on, own }: { p: Position; on?: boolean; /** Dentro la sua strategia il nome non serve */ own?: boolean }) {
   const open = useOpen(), m = market(p.instrument);
-  return <Row title={m.name} wrap={m.long} sub={own ? side(p) : `${side(p)}, ${strat(p.strategy)}`} value={<Money x={p.unreal} />} note={`su ${usd(Math.abs(p.notional))}`} go={() => open('posizione', pid(p))} on={on} />;
+  return <Row title={m.full} wrap sub={own ? side(p) : `${side(p)}, ${strat(p.strategy)}`} value={<Money x={p.unreal} />} note={`su ${usd(Math.abs(p.notional))}`} go={() => open('posizione', pid(p))} on={on} />;
 }
 
 const LOOK: Record<string, IconName> = { operazioni: 'swap', quotazioni: 'quote', routine: 'quote', rischio: 'shield', segnali: 'wave', mercati: 'globe', sistema: 'cog' };

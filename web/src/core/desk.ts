@@ -38,6 +38,7 @@ export type Research = {
 export type Names = {
   strategies: Record<string, string>; stages: Record<string, string>; kinds: Record<string, string>; agents: Record<string, [string, string]>; verdicts: Record<string, [string, string]>;
   factory: [string, string][]; topics: Record<string, [string, string]>; services: Record<string, string>; limits: Record<string, string>; codes?: Record<string, string>;
+  /** Il nome da cercare: nome, sigla, cos'è, pagina (desk/monitor/markets.py) */ markets?: Record<string, [string, string, string, string]>;
 };
 export type Notice = [number, string, string];
 /** Un giorno di calendario UTC: inizio, guadagno, guadagno per strategia. */

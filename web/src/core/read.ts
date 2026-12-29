@@ -55,7 +55,9 @@ export const idle = (e: Entry) => e.kind === 'signal' && /: 0 posizioni$/.test(e
 const group = (e: Entry) => idle(e) ? 'altro' : e.kind === 'signal' ? 'segnali' : ['operazioni', 'rischio', 'segnali'].includes(e.g) ? e.g : 'altro';
 export const told = (e: Entry) => group(e) !== 'altro';
 export const inside = (e: Entry, g: string) => g ? group(e) === g : told(e);
-const place = (e: Entry) => e.instrument && e.instrument !== '?' ? label(e.node === 'poly' && !e.instrument.endsWith('.POLYMARKET') ? e.instrument + '.POLYMARKET' : e.instrument) : '';
+/** Lo strumento di una decisione: quelli di Polymarket a volte arrivano senza il nome del mercato in coda. */
+export const what = (e: Entry) => !e.instrument || e.instrument === '?' ? '' : e.node === 'poly' && !e.instrument.endsWith('.POLYMARKET') ? e.instrument + '.POLYMARKET' : e.instrument;
+const place = (e: Entry) => what(e) && label(what(e));
 /** Una frase del desk con i numeri scritti all'italiana e senza ciò che sa di macchina: il nome interno della strategia in testa, i codici. */
 export function plain(t?: string): string {
   const s = (t || '').replace(/^([a-z_]+): /, (m, k) => N().strategies[k] ? '' : m), few = /^NOTIONAL_BELOW_MINIMUM: min=([\d.]+) \w+, notional=([\d.]+)/.exec(s);

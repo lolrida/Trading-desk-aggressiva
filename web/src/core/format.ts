@@ -1,5 +1,5 @@
 // Numeri, date e nomi come li scrive chi legge in italiano.
-import { TICKERS } from './plain';
+import { S } from './desk';
 
 const fix = (x: number, d = 0) => { const [a, b] = Math.abs(x).toFixed(d).split('.'); return a.replace(/\B(?=(\d{3})+$)/g, '.') + (b ? ',' + b : ''); };
 const sign = (x: number, d: number, plus: boolean) => (+Math.abs(x).toFixed(d) === 0 ? '' : x < 0 ? '−' : plus ? '+' : '');
@@ -33,11 +33,23 @@ export function span(s: number) {
 export const many = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? one : more}`;
 
 // ------------------------------------------------------------------ mercati
-/** `xyz:NVDA-USD-PERP.HYPERLIQUID` è Nvidia. Di un mercato di previsione restano la domanda e il lato. */
-export function market(iid: string): { name: string; side?: string | null; long?: boolean } {
-  const cut = iid.lastIndexOf('.'), s = cut < 0 ? iid : iid.slice(0, cut);
-  if (!iid.endsWith('.POLYMARKET')) { const t = s.split('-USD-PERP')[0].split(':').pop()!; return { name: TICKERS[t] || t }; }
-  const [, q, side] = s.match(/^(.*?)(?::(YES|NO))?$/s)!;
-  return { name: cap(q.replaceAll('-', ' ')), side: side === 'YES' ? 'Sì' : side === 'NO' ? 'No' : null, long: true };
+/** `xyz:NVDA-USD-PERP.HYPERLIQUID` è Nvidia, sigla NVDA. Di un mercato di previsione restano la domanda e il lato. */
+export function market(iid: string): Market {
+  const cut = iid.lastIndexOf('.'), s = cut < 0 ? iid : iid.slice(0, cut), at = iid.slice(cut + 1);
+  if (at !== 'POLYMARKET') {
+    const [, dex, t] = s.split('-USD-PERP')[0].match(/^(.*:)?(.*)$/s)!, known = S.D.nomi?.markets || {}, k = (dex || at === 'ALPACA' ? ':' : '') + t, m = Object.hasOwn(known, k) ? known[k] : null;
+    if (!m) return { name: t, full: t, coin: s.split('-USD-PERP')[0] };
+    const [name, tick, sort, page] = m;
+    return { name, full: tick && tick !== name ? `${name} (${tick})` : name, sort, page, coin: s.split('-USD-PERP')[0] };
+  }
+  const [, q, side] = s.match(/^(.*?)(?::(YES|NO))?$/s)!, name = cap(q.replaceAll('-', ' '));
+  return { name, full: name, side: side === 'YES' ? 'Sì' : side === 'NO' ? 'No' : null, long: true, coin: q };
 }
-export const label = (iid: string) => { const m = market(iid); return m.name + (m.side ? ` (${m.side.toLowerCase()})` : ''); };
+export type Market = { name: string; /** Nome e sigla: quello che si scrive in una ricerca */ full: string; side?: string | null; long?: boolean; /** Solo se il nome è verificato */ sort?: string; page?: string; /** Come lo chiama la borsa */ coin: string };
+export const label = (iid: string) => { const m = market(iid); return m.full + (m.side ? ` (${m.side.toLowerCase()})` : ''); };
+/** Dove se ne legge di più. I nomi dei mercati li scrivono gli altri: ne esce un indirizzo solo se hanno la forma giusta. */
+export function where(iid: string, m = market(iid)): [string, string] | null {
+  if (m.long) return /^[a-z0-9-]+$/i.test(m.coin) ? ['Polymarket', `https://polymarket.com/market/${m.coin}`] : null;
+  if (m.page) return m.sort === 'crypto' ? ['CoinGecko', `https://www.coingecko.com/it/coins/${encodeURIComponent(m.page)}`] : ['Yahoo Finance', `https://finance.yahoo.com/quote/${encodeURIComponent(m.page)}`];
+  return iid.endsWith('.HYPERLIQUID') && /^[a-z0-9:]+$/i.test(m.coin) ? ['Hyperliquid', `https://app.hyperliquid.xyz/trade/${m.coin}`] : null;
+}

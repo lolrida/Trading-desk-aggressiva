@@ -26,6 +26,7 @@ const prove = {
     const p = await apri(b);
     assert.match(await testo(p, "pos"), /<img src=x/);
     assert.match(await testo(p, "log"), /<script>/);
+    assert.match(await testo(p, "pos"), /Bitcoin \(BTC\)/);      // accanto, il nome da cercare
     const infilato = await p.evaluate(() => { const s = document.createElement("script"); s.textContent = "window.bucato=1"; document.body.append(s); return window.bucato });
     assert.equal(infilato, undefined, "uno script infilato nella pagina non deve partire");
   },

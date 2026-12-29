@@ -29,7 +29,7 @@ from ..core.env import ENV, dotenv
 from ..core.journal import Tail
 from ..data.net import PROXY, ssl_ctx
 from ..ops import place
-from . import alerts, names, push
+from . import alerts, markets, names, push
 from .alerts import Alerts, app
 
 VAR = Path(__file__).resolve().parents[2] / "var"
@@ -262,7 +262,7 @@ class Phone:
             return self.log.doc()
         if name == "avvisi":
             return notices()
-        return {k.lower(): getattr(names, k) for k in ("STRATEGIES", "AGENTS", "KINDS", "VERDICTS", "STAGES", "FACTORY", "TOPICS", "SERVICES", "LIMITS", "CODES")}
+        return {k.lower(): getattr(names, k) for k in ("STRATEGIES", "AGENTS", "KINDS", "VERDICTS", "STAGES", "FACTORY", "TOPICS", "SERVICES", "LIMITS", "CODES")} | {"markets": markets.MARKETS}
 
     async def docs(self, now: float) -> dict[str, tuple[str, str]]:
         """{documento: (impronta, cifrato)} di ciò che va rimandato adesso. Uno che non si riesce a preparare non ferma gli altri, e soprattutto non ferma i comandi."""

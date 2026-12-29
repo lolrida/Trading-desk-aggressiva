@@ -86,9 +86,5 @@ export const planned = (n: number) => n ? `Vuole tenere ${many(n, 'investimento'
 const WORDS: [RegExp, string][] = [[/kill-switch/gi, 'blocco totale'], [/\bequity\b/gi, 'capitale'], [/\bposizioni aperte\b/g, 'investimenti aperti'], [/\bin quel tempo stop e blocco totale\b/gi, 'in quel tempo le protezioni']];
 export const reword = (s: string) => WORDS.reduce((a, [re, to]) => a.replace(re, to), s);
 
-// ------------------------------------------------------------------ le sigle dei mercati più comuni
-export const TICKERS: Record<string, string> = {
-  BTC: 'Bitcoin', ETH: 'Ether', SOL: 'Solana', BNB: 'BNB', XRP: 'XRP', DOGE: 'Dogecoin', ADA: 'Cardano', AVAX: 'Avalanche', LINK: 'Chainlink', LTC: 'Litecoin', NEAR: 'Near', ZEC: 'Zcash', HYPE: 'Hyperliquid', STRK: 'Starknet', ENA: 'Ethena',
-  VVV: 'Venice', LIT: 'Lighter', kPEPE: 'Pepe', PUMP: 'Pump.fun', TRUMP: 'Trump coin', SUI: 'Sui', AAVE: 'Aave', UNI: 'Uniswap', TAO: 'Bittensor', FARTCOIN: 'Fartcoin',
-  NVDA: 'Nvidia', AAPL: 'Apple', MSFT: 'Microsoft', GOOGL: 'Google', AMZN: 'Amazon', META: 'Meta', TSLA: 'Tesla', AMD: 'AMD', MU: 'Micron', SNDK: 'SanDisk', NBIS: 'Nebius', SKHX: 'SK Hynix',
-};
+// ------------------------------------------------------------------ cos'è, detto a chi lo cerca altrove
+export const SORTS: Record<string, string> = { crypto: 'Crypto', azione: 'Azione', etf: 'ETF, un paniere di titoli', indice: 'Indice di borsa', materia: 'Materia prima', valuta: 'Cambio fra valute' };

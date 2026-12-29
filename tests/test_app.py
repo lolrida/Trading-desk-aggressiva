@@ -25,7 +25,7 @@ from tests.test_push import Browser
 
 APP = Path(__file__).resolve().parents[1] / "app"
 SECRET = push.b64(bytes(range(32)))
-PROVE = ("abbina", "usato", "iphone", "incolla", "smemorato", "schermate", "pc", "invita", "ostile", "grafico", "notifiche", "avviso", "rifiuto", "risveglio", "scollegata", "senza_rete", "aggiorna", "fermo", "ritira", "ferma_senza_rete", "ferma")
+PROVE = ("abbina", "usato", "iphone", "incolla", "smemorato", "schermate", "nomi", "pc", "invita", "ostile", "grafico", "notifiche", "avviso", "rifiuto", "risveglio", "scollegata", "senza_rete", "aggiorna", "fermo", "ritira", "ferma_senza_rete", "ferma")
 KIND = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json", ".txt": "text/plain"}
 
 
@@ -133,6 +133,9 @@ class Bench:
     async def do_nodo(self, **k):
         self.write(**k)
         self.p.sent.pop("ora", None)
+
+    async def do_posizioni(self, quali: list | None = None):
+        await self.do_nodo(positions=[position(i, 10.0, 100.0 + k) for k, i in enumerate(quali)] if quali else status()["positions"])
 
     async def do_desk(self, acceso: bool, tace_da: int = 0):
         self.on = acceso

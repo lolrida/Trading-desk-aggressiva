@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ..core.limits import CLASS_LIMITS as C
 from ..core.limits import DESK_LIMITS as D
+from . import markets
 
 # L'ordine conta: ogni strategia ha sempre lo stesso colore, qualunque sia la classifica.
 STRATEGIES = {"momentum": "Segue la tendenza", "poly_lp": "Premi Polymarket", "xmm": "Compra e rivendi", "fabbrica": "Formule automatiche", "sciame": "Squadra di agenti",
@@ -50,11 +51,13 @@ def strategy(s: str | None) -> str:
 
 
 def instrument(iid: str) -> str:
-    """`xyz:NVDA-USD-PERP.HYPERLIQUID` è NVDA; di un mercato di previsione resta la domanda."""
+    """Il nome che si può cercare: `xyz:NVDA-USD-PERP.HYPERLIQUID` è Nvidia (NVDA). Se non è verificato resta la sigla; di un mercato di previsione, la domanda."""
     s = iid.rsplit(".", 1)[0]
     if iid.endswith(".POLYMARKET"):
         q, _, side = s.rpartition(":")
         return f"{(q or s).replace('-', ' ')}{' (sì)' if side == 'YES' else ' (no)' if side == 'NO' else ''}"
+    if m := markets.find(iid):
+        return markets.full(m[0], m[1])
     return s.split("-USD-PERP")[0].split(":")[-1]
 
 
